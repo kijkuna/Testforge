@@ -483,6 +483,7 @@ function getTestById(id) {
 }
 
 function setView(view) {
+  const previous = library.view;
   library.view = view === 'rows' ? 'rows' : 'grid';
   elements.viewRows.classList.toggle('is-active', library.view === 'rows');
   elements.viewGrid.classList.toggle('is-active', library.view === 'grid');
@@ -490,16 +491,17 @@ function setView(view) {
   elements.viewGrid.setAttribute('aria-pressed', String(library.view === 'grid'));
   elements.testCollection.classList.toggle('rows-view', library.view === 'rows');
   elements.testCollection.classList.toggle('grid-view', library.view === 'grid');
-  saveLibrary();
+  if (library.view !== previous) saveLibrary();
 }
 
 function setLibraryScale(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return;
+  const previous = library.scale;
   library.scale = Math.max(30, Math.min(300, Math.round(numeric)));
   document.documentElement.style.setProperty('--library-scale', String(library.scale / 100));
   if (elements.scaleValue && elements.scaleValue.tagName !== 'INPUT') elements.scaleValue.textContent = `${library.scale}%`;
-  saveLibrary();
+  if (library.scale !== previous) saveLibrary();
 }
 
 function editLibraryScale() {
@@ -657,8 +659,9 @@ function normalizeTestGroups() {
   const known = new Set(library.groups.map((group) => group.id));
   library.tests.forEach((test) => { if (test.groupId && !known.has(test.groupId)) test.groupId = null; });
   const keys = ['__default__', ...library.groups.map((group) => group.id)];
-  const saved = Array.isArray(library.groupOrder) ? library.groupOrder.filter((id) => keys.includes(id)) : [];
-  library.groupOrder = [...saved, ...keys.filter((id) => !saved.includes(id))];
+  known.add('__default__');
+  const saved = Array.isArray(library.groupOrder) ? library.groupOrder.filter(id => known.has(id)) : [];
+  library.groupOrder = [...new Set([...saved, ...keys])];
 }
 
 function addEntryMenu(entry, open) {
@@ -802,8 +805,18 @@ function renderLibrary(show = true) {
   elements.groupsSortToggle.closest('.library-controls').classList.toggle('ordering', isSortingGroups);
 
   const groupMap = new Map([['__default__', { id: '__default__', title: 'Recents' }], ...library.groups.map((group) => [group.id, group])]);
-  const compare = compareItems('tests');
-  const sortedTests = [...library.tests].sort((left, right) => Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || compare(left, right));
+  const grouped = new Map();
+  if (!isSortingGroups) {
+    const compare = compareItems('tests');
+    for (const test of library.tests) {
+      const id = test.groupId || '__default__';
+      if (!grouped.has(id)) grouped.set(id, []);
+      grouped.get(id).push(test);
+    }
+    for (const tests of grouped.values()) {
+      tests.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || compare(a, b));
+    }
+  }
   const fragment = document.createDocumentFragment();
   library.groupOrder.forEach((groupId) => {
     const group = groupMap.get(groupId);
@@ -821,7 +834,7 @@ function renderLibrary(show = true) {
     if (!isSortingGroups) {
       const collection = createElement('div', `test-group-collection ${library.view}-view`);
       collection.append(renderUploadTile(groupId === '__default__' ? null : groupId));
-      sortedTests.filter((test) => (test.groupId || '__default__') === groupId).forEach((test) => collection.append(createTestEntry(test)));
+      for (const test of grouped.get(groupId) || []) collection.append(createTestEntry(test));
       section.append(collection);
     }
     fragment.append(section);
@@ -1605,6 +1618,7 @@ async function importStorageFiles(files) {
 
 function setStorageView(view) {
   settings.storage = settings.storage || {};
+  const previous = settings.storage.view;
   settings.storage.view = view === 'rows' ? 'rows' : 'grid';
   elements.storageList.classList.toggle('rows-view', settings.storage.view === 'rows');
   elements.storageList.classList.toggle('grid-view', settings.storage.view === 'grid');
@@ -1612,16 +1626,24 @@ function setStorageView(view) {
   elements.storageViewGrid.classList.toggle('is-active', settings.storage.view === 'grid');
   elements.storageViewRows.setAttribute('aria-pressed', String(settings.storage.view === 'rows'));
   elements.storageViewGrid.setAttribute('aria-pressed', String(settings.storage.view === 'grid'));
-  saveSettings();
+  if (settings.storage.view !== previous) saveSettings();
 }
 
 function setStorageScale(value) {
   const next = Math.max(40, Math.min(250, Math.round(Number(value) || 100)));
   settings.storage = settings.storage || {};
+  const previous = settings.storage.scale;
   settings.storage.scale = next;
   document.documentElement.style.setProperty('--storage-scale', String(next / 100));
   if (elements.storageScaleValue) elements.storageScaleValue.textContent = `${next}%`;
-  saveSettings();
+  if (settings.storage.scale !== previous) saveSettings();
+}
+
+function releaseFileUrls(name) {
+  for (const [cache, key] of [[storageObjectUrls, name], [questionImageUrls, 'storage:' + name]]) {
+    if (cache.has(key)) URL.revokeObjectURL(cache.get(key));
+    cache.delete(key);
+  }
 }
 
 function getStorageObjectUrl(file) {
@@ -1669,8 +1691,7 @@ async function handleStorageContextAction(action) {
   } else if (action === 'delete') {
     if (!window.confirm(`Delete “${file.name}” from Storage?`)) return;
     await storeDelete('files', name);
-    const url = storageObjectUrls.get(name);
-    if (url) { URL.revokeObjectURL(url); storageObjectUrls.delete(name); }
+    releaseFileUrls(name);
     await renderStorage();
     publishEvent('storage:file-deleted', { name });
   }
@@ -1711,14 +1732,18 @@ function makeStorageEntry(file, view) {
 }
 
 
+let storageRevision = 0;
 async function renderStorage() {
   if (!elements.storageList) return;
+  const revision = ++storageRevision;
   const files = (await storeGetAll('files')).sort(compareItems('storage'));
   for (const file of files) {
+    if (revision !== storageRevision) return;
     if (!file.format && classifyStoredFile(file) === 'csv' && file.blob?.size <= MAX_FILE_SIZE) {
       try { file.format = buildQuestions(await file.blob.text()).format; } catch { /* Not a test. */ }
     }
   }
+  if (revision !== storageRevision) return;
   const definitions = [
     { key: 'images', title: 'Images' }, { key: 'csv', title: 'CSV' },
     { key: 'text', title: 'TXT' }, { key: 'other', title: 'Other' },
@@ -3153,8 +3178,7 @@ async function handleExtensionRequest(record, port, request) {
     requirePermission('files.storage');
     if (typeof args.name !== 'string' || !args.name || args.name.includes('/') || args.name.includes('\\')) throw new Error('A valid storage file name is required.');
     result = await storeDelete('files', args.name);
-    const url = storageObjectUrls.get(args.name);
-    if (url) { URL.revokeObjectURL(url); storageObjectUrls.delete(args.name); }
+    releaseFileUrls(args.name);
     if (!elements.storageScreen.hidden) renderStorage();
   } else if (method === 'files.download') {
     requirePermission('files.download');
