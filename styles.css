@@ -1448,3 +1448,18 @@ html.drag-active iframe { pointer-events: none; }
   .test-topline, .question-stage { width: min(100%, max(394px, (100dvh - 90px) * 4 / 3)); }
   .extension-tab-view, .extension-view-frame { min-height: 0; }
 }
+
+#file-actions {
+  width: min(340px, calc(100vw - 32px)); margin: auto; padding: 0;
+  border: 1px solid #555; border-radius: 8px; background: #353535; color: #eee;
+}
+#file-actions::backdrop { background: #0008; }
+#file-actions header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-left: 16px; border-bottom: 1px solid #555; font-size: 15px;
+}
+#file-actions header button {
+  width: 46px; height: 46px; border: 0; color: inherit; background: transparent; font-size: 22px;
+}
+#file-actions .menu-popup { position: static; border: 0; box-shadow: none; }
+#file-actions .menu-command { min-height: 48px; padding-inline: 16px; font-size: 15px; }

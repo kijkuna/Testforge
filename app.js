@@ -339,7 +339,22 @@ function hideError() {
   elements.errorToast.hidden = true;
 }
 
+const fileActions = document.querySelector('#file-actions');
+const fileAnchor = elements.fileMenuButton.parentElement;
+fileActions.querySelector('button').onclick = closeMenus;
+fileActions.oncancel = event => {
+  event.preventDefault();
+  closeMenus();
+};
+fileActions.onclick = event => {
+  if (event.target === fileActions) closeMenus();
+};
+
 function closePopup(button, popup) {
+  if (popup === elements.fileMenu && fileActions.open) {
+    fileActions.close();
+    fileAnchor.append(popup);
+  }
   popup.hidden = true;
   button.setAttribute('aria-expanded', 'false');
 }
@@ -354,7 +369,11 @@ function togglePopup(button, popup, otherButton, otherPopup) {
   closePopup(otherButton, otherPopup);
   popup.hidden = !willOpen;
   button.setAttribute('aria-expanded', String(willOpen));
-  if (willOpen) {
+  if (willOpen && popup === elements.fileMenu && matchMedia('(pointer: coarse), (max-width: 760px)').matches) {
+    popup.removeAttribute('style');
+    fileActions.append(popup);
+    fileActions.showModal();
+  } else if (willOpen) {
     const rect = button.getBoundingClientRect();
     const width = Math.max(205, popup.getBoundingClientRect().width || 205);
     popup.style.position = 'fixed';
@@ -370,7 +389,7 @@ function setExpanded(expanded) {
 }
 expandNav.onclick = () => setExpanded(!elements.workspaceTabs.classList.contains('expanded'));
 document.addEventListener('pointerdown', event => {
-  if (!event.target.closest('.menu-bar')) setExpanded(false);
+  if (!event.target.closest('.menu-bar, #file-actions')) setExpanded(false);
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && elements.workspaceTabs.classList.contains('expanded')) {
@@ -3592,7 +3611,10 @@ function openWorkspaceExportDialog() {
 }
 
 function closeModal(name) {
-  if (name === 'workspace-export') elements.workspaceExportBackdrop.hidden = true;
+  if (name === 'workspace-export' && !elements.workspaceExportBackdrop.hidden) {
+    elements.workspaceExportBackdrop.hidden = true;
+    elements.fileMenuButton.focus({ preventScroll: true });
+  }
   if (name === 'extension-localization') {
     elements.extensionLocalizationBackdrop.hidden = true;
     localizationTargetExtensionId = null;
@@ -3630,11 +3652,6 @@ async function exportWorkspace() {
       throw new Error('Select at least one workspace category to export.');
     }
 
-    const [installedExtensions, extensionStorage, allAssets, allFiles] = await Promise.all([
-      storeGetAll('extensions'), storeGetAll('extensionStorage'), storeGetAll('assets'), storeGetAll('files'),
-    ]);
-    const fileByName = new Map(allFiles.map((file) => [file.name, file]));
-    const assetByKey = new Map(allAssets.map((asset) => [asset.key, asset]));
     const requiredFileNames = new Set();
     const requiredAssetKeys = new Set();
     if (includeTests) {
@@ -3646,16 +3663,23 @@ async function exportWorkspace() {
     }
     if (includeSettings && backgroundImageUrl) requiredAssetKeys.add('app-background');
 
-    const selectedFiles = includeFiles ? allFiles : [...requiredFileNames].map((name) => fileByName.get(name)).filter(Boolean);
-    const selectedAssets = includeFiles
-      ? allAssets
-      : [...requiredAssetKeys].map((key) => assetByKey.get(key)).filter(Boolean);
+    // A partial export only needs the referenced blobs, even in a large workspace.
+    const dependencies = async (store, keys) => {
+      const records = await Promise.all([...keys].map(key => storeGet(store, key)));
+      return records.filter(Boolean);
+    };
+    const [installedExtensions, extensionStorage, selectedAssets, selectedFiles] = await Promise.all([
+      includeExtensions ? storeGetAll('extensions') : [],
+      includeExtensions ? storeGetAll('extensionStorage') : [],
+      includeFiles ? storeGetAll('assets') : dependencies('assets', requiredAssetKeys),
+      includeFiles ? storeGetAll('files') : dependencies('files', requiredFileNames),
+    ]);
 
     const packBlobRecord = async (record, blobField = 'blob') => {
       const copy = { ...record };
       const blob = copy[blobField];
       delete copy[blobField];
-      if (blob instanceof Blob) copy.blobData = { type: blob.type || 'application/octet-stream', data: await blobToBase64(blob) };
+      if (blob instanceof Blob) copy.blobData = await blobToBase64(blob);
       return copy;
     };
     const packedFiles = await Promise.all(selectedFiles.map((file) => packBlobRecord(file)));
@@ -3744,8 +3768,11 @@ async function importWorkspaceFile(file) {
 
     const decodeBlobRecords = (records) => (records || []).map((record) => {
       const copy = { ...record };
-      if (copy.blobData?.data) {
-        copy.blob = new Blob([base64ToBytes(copy.blobData.data)], { type: copy.blobData.type || 'application/octet-stream' });
+      if (copy.blobData) {
+        // Earlier exports wrapped the encoded {type, data} a second time.
+        const { data, type } = copy.blobData;
+        const encoded = typeof data === 'string' ? data : data?.data;
+        copy.blob = new Blob([base64ToBytes(encoded)], { type: type || 'application/octet-stream' });
         delete copy.blobData;
       }
       return copy;
@@ -3804,6 +3831,12 @@ async function importWorkspaceFile(file) {
     for (const asset of assetsToUpsert) await storePut('assets', asset);
     if (categories.settings && !assetsToUpsert.some((asset) => asset.key === 'app-background')) await storeDelete('assets', 'app-background');
 
+    if (categories.files || filesToUpsert.length || assetsToUpsert.length) {
+      for (const cache of [storageObjectUrls, questionImageUrls]) {
+        for (const url of cache.values()) URL.revokeObjectURL(url);
+        cache.clear();
+      }
+    }
     currentRun = null;
     if (categories.settings) {
       elements.automaticNext.checked = Boolean(settings.questions.automaticNext);
@@ -3816,7 +3849,7 @@ async function importWorkspaceFile(file) {
     renderWorkspaceTabs();
     renderSettingsNavigation();
     renderLibrary(!elements.libraryScreen.hidden || !elements.emptyScreen.hidden);
-    await renderStorage();
+    if (!elements.storageScreen.hidden) await renderStorage();
     if (categories.extensions) window.location.reload();
     else showExtensionNotice(`Workspace imported: ${included}.`);
   } catch (error) {
@@ -3834,13 +3867,16 @@ document.querySelectorAll('[data-close-modal]').forEach((button) => button.addEv
 elements.extensionLocalizationCopy.addEventListener('click', copyExtensionSourceStrings);
 elements.extensionLocalizationLoad.addEventListener('click', loadExtensionTranslation);
 elements.extensionLocalizationSave.addEventListener('click', saveExtensionTranslation);
-elements.menuImportWorkspace.addEventListener('click', () => elements.workspaceInput.click());
+elements.menuImportWorkspace.addEventListener('click', () => {
+  closeMenus();
+  elements.workspaceInput.click();
+});
 elements.workspaceInput.addEventListener('change', (event) => { importWorkspaceFile(event.target.files?.[0]); event.target.value = ''; });
 elements.menuManageExtensions.addEventListener('click', openExtensions);
 elements.helpMenuButton.addEventListener('click', () => openHelp());
 elements.settingsMenuButton.addEventListener('click', () => openSettings());
 document.addEventListener('pointerdown', (event) => {
-  if (!elements.fileMenu.contains(event.target) && !elements.fileMenuButton.contains(event.target)
+  if (!fileActions.contains(event.target) && !elements.fileMenu.contains(event.target) && !elements.fileMenuButton.contains(event.target)
     && !elements.extensionsMenu.contains(event.target) && !elements.extensionsMenuButton.contains(event.target)) closeMenus();
 });
 elements.dropArea.addEventListener('click', () => openFilePicker());

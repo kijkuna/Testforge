@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#3b3b3b">
   <meta name="description" content="A lightweight, extensible browser-based test runner.">
   <title>Tests</title>
-  <link rel="stylesheet" href="styles.css?v=0.8.1-mobile2">
+  <link rel="stylesheet" href="styles.css?v=0.8.1-mobile3">
   <link rel="stylesheet" href="src/core/exam.css">
   <link rel="stylesheet" href="src/core/exam-entry.css">
-  <script type="module" src="app.js?v=0.8.1-mobile2"></script>
+  <script type="module" src="app.js?v=0.8.1-mobile3"></script>
 </head>
 <body>
   <div class="application">
@@ -42,6 +42,12 @@
       <div class="menu-right" id="menu-context"></div>
     </header>
 
+    <dialog id="file-actions" aria-labelledby="file-actions-title">
+      <header>
+        <strong id="file-actions-title" data-i18n="menu.file">File</strong>
+        <button type="button" aria-label="Close" data-i18n-aria-label="common.close" autofocus>×</button>
+      </header>
+    </dialog>
     <main class="workspace">
       <section class="screen empty-screen" id="empty-screen">
         <button class="drop-area" id="drop-area" type="button">
@@ -275,7 +281,7 @@
 
     <input id="file-input" type="file" accept=".test.zip,.csv,.txt,text/csv,text/plain" multiple hidden>
     <input id="extension-input" type="file" accept=".testex.zip,application/zip" hidden>
-    <input id="workspace-input" type="file" accept=".testforge,application/json" hidden>
+    <input id="workspace-input" type="file" hidden>
     <div class="context-menu" id="storage-context-menu" hidden><button type="button" data-storage-action="edit" data-i18n="storage.edit">Edit</button><button type="button" data-storage-action="export">Export</button><button type="button" data-storage-action="delete">Delete</button></div>
     <div class="context-menu" id="sort-menu" hidden></div>
     <div class="context-menu" id="test-context-menu" hidden><button type="button" data-context-action="edit">Edit</button><button type="button" data-context-action="rename" data-i18n="context.rename">Rename</button><div class="menu-separator"></div><button type="button" data-context-action="pin" data-i18n="context.pin">Pin to Top</button><div class="move-menu"><button type="button" data-context-action="move-group" aria-haspopup="true" data-i18n="context.move">Move to Group</button><div id="group-targets" class="context-menu" hidden></div></div><div class="menu-separator"></div><button type="button" data-context-action="export" data-i18n="context.export">Export</button><button type="button" data-context-action="delete" data-i18n="context.delete">Delete</button></div>
