@@ -1,0 +1,5 @@
+type,question,options,answer
+single_choice,What is AI?,"AI|ML|DB",AI
+multiple_choice,Which are programming languages?,"Python|Java|HTML|CSS","Python|Java"
+single_choice,Which language runs natively in a browser?,"Python|JavaScript|C++",JavaScript
+multiple_choice,Which of these are markup or styling languages?,"HTML|CSS|Python|Rust","HTML|CSS"

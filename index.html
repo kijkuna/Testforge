@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#3b3b3b">
+  <meta name="description" content="A lightweight, extensible browser-based test runner.">
+  <title>Tests</title>
+  <link rel="stylesheet" href="styles.css?v=0.8.1-mobile2">
+  <link rel="stylesheet" href="src/core/exam.css">
+  <link rel="stylesheet" href="src/core/exam-entry.css">
+  <script type="module" src="app.js?v=0.8.1-mobile2"></script>
+</head>
+<body>
+  <div class="application">
+    <header class="menu-bar">
+      <nav class="workspace-tabs main-nav-row" id="workspace-tabs" aria-label="Main navigation">
+        <div class="menu-item-wrap navigation-item" data-navigation-key="menu:file">
+          <button class="menu-button" id="file-menu-button" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="menu.file">File</button>
+          <div class="menu-popup" id="file-menu" hidden>
+            <button class="menu-command" id="menu-open-file" type="button" data-i18n="file.open">Open CSV</button>
+            <div class="menu-separator"></div>
+            <button class="menu-command" id="menu-export-workspace" type="button" data-i18n="file.exportWorkspace">Export Workspace</button>
+            <button class="menu-command" id="menu-import-workspace" type="button" data-i18n="file.importWorkspace">Import Workspace</button>
+          </div>
+        </div>
+        <div class="menu-item-wrap navigation-item" data-navigation-key="menu:extensions">
+          <button class="menu-button" id="extensions-menu-button" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="menu.extensions">Extensions</button>
+          <div class="menu-popup" id="extensions-menu" hidden>
+            <button class="menu-command" id="menu-manage-extensions" type="button" data-i18n="extensions.title">Extensions</button>
+            <div class="menu-separator" id="extensions-menu-separator"></div>
+            <div id="extension-menu-items"></div>
+          </div>
+        </div>
+        <button class="menu-button navigation-item" id="help-menu-button" data-navigation-key="menu:help" type="button" data-i18n="menu.help">Help</button>
+        <button class="menu-button navigation-item" id="settings-menu-button" data-navigation-key="menu:settings" type="button" data-i18n="menu.settings">Settings</button>
+        <span class="menu-vertical-divider" id="menu-vertical-divider" aria-hidden="true"></span>
+      </nav>
+      <button id="navigation-expand" type="button" aria-controls="workspace-tabs" aria-expanded="false" data-i18n-aria-label="menu.navigation" aria-label="Navigation">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="menu-right" id="menu-context"></div>
+    </header>
+
+    <main class="workspace">
+      <section class="screen empty-screen" id="empty-screen">
+        <button class="drop-area" id="drop-area" type="button">
+          <span class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none"><path d="M24 31V7m0 0L14.5 16.5M24 7l9.5 9.5M8 29v9a3 3 0 0 0 3 3h26a3 3 0 0 0 3-3v-9" /></svg>
+          </span>
+          <span class="drop-title" data-i18n="home.drop">Drop CSV files here</span>
+          <span class="drop-subtitle" data-i18n="home.browse">or click to browse</span>
+        </button>
+      </section>
+
+      <section class="screen library-screen" id="library-screen" hidden>
+        <div class="library-toolbar">
+          <h1 id="library-title" data-i18n="library.title">Tests</h1>
+          <div class="library-controls">
+            <div class="view-switch group-action-switch" role="group" aria-label="Group actions">
+              <button class="view-button" id="tests-filter" type="button" data-i18n-title="sort.by" title="Sort by" aria-label="Sort by" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v2l-7 8v5l-4 2v-7L3 6Z"/></svg></button>
+              <button class="apply-order" id="tests-apply" type="button" data-i18n="sort.apply" hidden>Apply</button>
+              <button class="view-button" id="groups-sort-toggle" type="button" aria-label="Sort test groups" aria-pressed="false" title="Sort groups"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu preview-icon"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button>
+              <button class="view-button" id="group-create-button" type="button" aria-label="Create group" title="Create group"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder preview-icon"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></button>
+            </div>
+            <div class="scale-control" role="group" data-i18n-aria-label="view.scale" aria-label="Grid scale">
+              <button id="scale-down" type="button" data-i18n-aria-label="view.decrease" aria-label="Decrease scale">−</button>
+              <span id="scale-value" class="scale-value-button" role="button" tabindex="0" title="Click to edit scale" aria-label="Edit scale">100%</span>
+              <button id="scale-up" type="button" data-i18n-aria-label="view.increase" aria-label="Increase scale">+</button>
+            </div>
+            <div class="view-switch" role="group" data-i18n-aria-label="view.mode" aria-label="Test display mode">
+              <button class="view-button" id="view-rows" type="button" aria-pressed="false" data-i18n-title="view.rows" title="List view">
+                <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6.5 4h8M6.5 9h8M6.5 14h8M2.5 4h.1M2.5 9h.1M2.5 14h.1" /></svg>
+              </button>
+              <button class="view-button is-active" id="view-grid" type="button" aria-pressed="true" data-i18n-title="view.grid" title="Grid view">
+                <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="2.5" width="5" height="5" rx=".5"/><rect x="10.5" y="2.5" width="5" height="5" rx=".5"/><rect x="2.5" y="10.5" width="5" height="5" rx=".5"/><rect x="10.5" y="10.5" width="5" height="5" rx=".5"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <nav class="extension-home-nav" id="extension-home-nav" aria-label="Home views" hidden></nav>
+        <div class="extension-home-layout-view" id="extension-home-layout-view" hidden></div>
+        <div class="extension-home-panels" id="extension-home-panels"></div>
+        <div class="test-collection grid-view" id="test-collection"></div>
+      </section>
+
+      <section class="screen setup-screen" id="setup-screen" hidden>
+        <div class="setup-panel">
+          <button class="icon-back setup-back" id="setup-back" type="button" data-i18n-aria-label="navigation.back" aria-label="Back to tests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4M2 12h20"/></svg></button>
+          <h1 id="setup-title">Test name</h1>
+          <p class="question-count"><span id="setup-count-label">0 questions</span></p>
+          <div class="setup-progress" id="setup-progress" hidden><div class="setup-progress-heading"><span>Progress</span><strong id="setup-progress-value">0%</strong></div><div class="setup-progress-track"><span id="setup-progress-fill"></span></div></div>
+          <fieldset class="order-fieldset">
+            <legend data-i18n="setup.order">Question order</legend>
+            <label class="order-option is-selected" id="order-csv-label">
+              <input type="radio" name="question-order" value="csv" checked>
+              <span class="radio-mark"></span>
+              <span class="order-copy"><strong data-i18n="setup.csvOrder">In CSV order</strong><span data-i18n="setup.csvHint">Follow the original sequence</span></span>
+            </label>
+            <label class="order-option" id="order-shuffle-label">
+              <input type="radio" name="question-order" value="shuffle">
+              <span class="radio-mark"></span>
+              <span class="order-copy"><strong data-i18n="setup.shuffle">Shuffle questions</strong><span data-i18n="setup.shuffleHint">Use a random sequence</span></span>
+            </label>
+          </fieldset>
+          <button class="primary-button start-button" id="start-test" type="button" data-i18n="setup.start">Start test</button>
+        </div>
+      </section>
+
+      <section class="screen test-screen" id="test-screen" hidden>
+        <div class="test-topline">
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+          <div class="test-progress-heading"><div id="question-status" aria-live="polite"></div><span id="test-progress-copy">1 of 1</span></div>
+        </div>
+        <div class="question-stage" id="question-stage">
+          <article class="question-panel" id="question-panel">
+            <div class="countdown-track" id="countdown-track" hidden><div class="countdown-fill" id="countdown-fill"></div></div>
+            <div class="question-panel-content" id="question-panel-content">
+              <div class="question-card-toolbar">
+                <button class="icon-back runner-back" id="test-exit" type="button" data-i18n-aria-label="navigation.back" aria-label="Back to tests"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></svg></button>
+                <button class="answer-sheet-open" id="answer-sheet-open" type="button" data-i18n-aria-label="runner.answerSheet" aria-label="Answer Sheet"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15h18"/><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
+                <div class="question-extension-actions" id="question-extension-actions"></div>
+                <button class="question-theme-toggle" id="question-theme-toggle" type="button" aria-label="Switch to dark question card" title="Switch to dark theme"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon preview-icon"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg></button>
+              </div>
+              <div class="question-heading">
+                <h1 class="question-prompt markdown-content" id="question-prompt"></h1>
+              </div>
+              <div class="answer-options" id="answer-options"></div>
+              <nav class="question-navigation" aria-label="Question navigation">
+                <button class="secondary-button" id="question-back" type="button" data-i18n="runner.back">Back</button>
+                <button class="primary-button next-button" id="question-next" type="button" data-i18n="runner.next">Next</button>
+              </nav>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="screen result-screen" id="result-screen" hidden>
+        <div class="result-panel">
+          <div class="result-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check preview-icon"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <h1 data-i18n="result.title">Test completed</h1>
+          <p class="result-subtitle" id="result-subtitle"></p>
+          <div class="result-number" id="result-number">0%</div>
+          <p class="result-detail" id="result-detail"></p>
+          <div class="result-extension-actions" id="result-extension-actions"></div>
+          <div class="result-actions">
+            <button class="secondary-button" id="result-retry" type="button" data-i18n="result.retry">Try again</button>
+            <button class="primary-button" id="result-library" type="button" data-i18n="result.tests">My tests</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen help-screen" id="help-screen" hidden>
+        <div class="page-shell">
+          <div class="page-heading"><button class="icon-back" id="help-back" type="button" data-i18n-aria-label="navigation.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></svg></button><h1 data-i18n="help.title">Help</h1></div>
+          <div class="help-content">
+            <section><h2>Importing tests</h2><p>Choose <strong>File → Open CSV</strong> or drop one or more CSV files onto the workspace. The expected columns are <code>type</code>, <code>question</code>, <code>options</code> and <code>answer</code>. Separate answer options with <code>|</code>.</p></section>
+            <section><h2>Taking a test</h2><p>Open a test, choose the question order and start. Use the Answer Sheet to jump to any question. Multiple-choice answers are checked together with the Next button.</p></section>
+            <section><h2>Markdown and images</h2><p>Questions support Markdown and, when the Markdown &amp; LaTeX extension is enabled, mathematical formulas. Images can reference workspace files with storage:// URIs. Stored files are included in Workspace backups.</p></section>
+            <section><h2>Extensions</h2><p>Install <code>.testex.zip</code> packages from the Extensions section. Extensions run in sandboxed frames and use the documented Testforge API.</p><p><a href="docs/EXTENSIONS.md" target="_blank" rel="noopener">Extension Developer Guide</a> · <a href="docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a></p></section>
+            <section><h2>Backups</h2><p>Use <strong>File → Export Workspace</strong> to back up tests, preferences, installed extensions, extension settings and stored image assets. Importing a workspace replaces the local workspace.</p></section>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen storage-screen" id="storage-screen" hidden>
+        <div class="page-shell">
+          <div class="storage-toolbar library-toolbar">
+            <div class="page-heading"><button class="icon-back" id="storage-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4M2 12h20"/></svg></button><h1>Storage</h1></div>
+            <div class="storage-controls library-controls">
+              <div class="view-switch storage-sort-switch" role="group" aria-label="Storage category actions"><button class="view-button" id="storage-filter" type="button" data-i18n-title="sort.by" title="Sort by" aria-label="Sort by" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v2l-7 8v5l-4 2v-7L3 6Z"/></svg></button>
+              <button class="apply-order" id="storage-apply" type="button" data-i18n="sort.apply" hidden>Apply</button>
+              <button class="view-button" id="storage-sort-toggle" type="button" aria-label="Sort storage categories" aria-pressed="false" title="Sort categories"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu preview-icon"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button></div>
+              <div class="scale-control" role="group" aria-label="Storage scale"><button id="storage-scale-down" type="button" aria-label="Decrease scale">−</button><span id="storage-scale-value" class="scale-value-button">100%</span><button id="storage-scale-up" type="button" aria-label="Increase scale">+</button></div>
+              <div class="view-switch" role="group" aria-label="Storage view"><button class="view-button" id="storage-view-rows" type="button" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6.5 4h8M6.5 9h8M6.5 14h8M2.5 4h.1M2.5 9h.1M2.5 14h.1"/></svg></button><button class="view-button is-active" id="storage-view-grid" type="button" aria-label="Grid view" aria-pressed="true"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="2.5" width="5" height="5" rx=".5"/><rect x="10.5" y="2.5" width="5" height="5" rx=".5"/><rect x="2.5" y="10.5" width="5" height="5" rx=".5"/><rect x="10.5" y="10.5" width="5" height="5" rx=".5"/></svg></button></div>
+            </div>
+          </div>
+          <button class="storage-drop" id="storage-drop" type="button"><span aria-hidden="true">＋</span><span data-i18n="storage.drop">Drop files or click to browse</span></button>
+          <input id="storage-file-input" type="file" multiple hidden>
+          <div class="storage-list grid-view" id="storage-list"></div>
+        </div>
+      </section>
+
+      <section class="screen edit-csv-screen" id="edit-csv-screen" hidden>
+        <div class="page-shell">
+          <div class="page-heading"><button class="icon-back" id="edit-csv-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4M2 12h20"/></svg></button><h1>Edit CSV</h1></div>
+          <div class="csv-editor-toolbar">
+
+            <select id="csv-editor-file-select" aria-label="CSV file"><option value="">Choose a CSV file…</option></select>
+            <label class="small-button csv-editor-open-file">Open from computer<input id="csv-editor-file-input" type="file" accept=".csv,text/csv" hidden></label>
+            <div class="csv-editor-modes"><button id="csv-editor-source-mode" class="is-active" type="button">Source View</button><button id="csv-editor-table-mode" type="button">Table View</button></div>
+            <span class="csv-editor-status" id="csv-editor-status" role="status"></span>
+          </div>
+          <div class="csv-editor-source-panel" id="csv-editor-source-panel"><textarea id="csv-editor-source" class="csv-editor-source" spellcheck="false" placeholder="type,question,options,answer&#10;single_choice,Question?,A|B|C,A"></textarea></div>
+          <div class="csv-editor-table-panel" id="csv-editor-table-panel" hidden><div class="csv-editor-table-wrap"><table class="csv-editor-table"><thead><tr><th>Type</th><th>Question</th><th>Options</th><th>Answer</th></tr></thead><tbody id="csv-editor-table-body"></tbody></table></div></div>
+          <div class="csv-editor-actions"><button id="csv-editor-shuffle" class="small-button" type="button">Shuffle Questions</button><button id="csv-editor-dedupe" class="small-button" type="button">Remove Duplicates</button><button id="csv-editor-balance" class="small-button" type="button">Balance Correct Answers</button><button id="csv-editor-save" class="primary-button" type="button">Save CSV</button></div>
+        </div>
+      </section>
+
+      <section class="screen settings-screen" id="settings-screen" hidden>
+        <div class="page-shell">
+          <div class="page-heading"><button class="icon-back" id="settings-back" type="button" data-i18n-aria-label="navigation.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></svg></button><h1 data-i18n="settings.title">Settings</h1></div>
+          <div class="settings-layout">
+            <nav class="settings-categories" aria-label="Settings categories">
+              <button class="settings-category is-active" data-category="appearance" type="button" data-i18n="settings.appearance">Appearance</button>
+              <button class="settings-category" data-category="questions" type="button" data-i18n="settings.questions">Questions</button>
+              <button class="settings-category" data-category="pipeline" type="button" data-i18n="settings.pipeline">Files & Pipeline</button>
+              <button class="settings-category" data-category="navigation" type="button">Navigation</button>
+              <button class="settings-category" data-category="localization" type="button" data-i18n="settings.localization">Localization</button>
+              <button class="settings-category" data-category="reset" type="button">Reset</button>
+            </nav>
+            <div class="settings-content">
+              <section class="settings-section" data-settings-section="appearance">
+                <h2 data-i18n="settings.appearance">Appearance</h2>
+                <label class="setting-row"><span data-i18n="settings.backgroundColor">Background color</span><input id="background-color" type="color" value="#3b3b3b"></label>
+                <div class="setting-row"><span data-i18n="settings.backgroundImage">Background image</span><div class="setting-actions"><label class="small-button" for="background-image-input" data-i18n="settings.chooseImage">Choose image…</label><button class="small-button" id="background-image-remove" type="button" data-i18n="settings.removeImage">Remove image</button><input id="background-image-input" type="file" accept="image/*" hidden></div></div>
+                <label class="setting-row"><span data-i18n="settings.strength">Background image opacity</span><input type="range" id="texture-strength" min="0" max="100" value="100"></label>
+                <label class="setting-row"><span data-i18n="settings.accentColor">Accent color</span><input id="accent-color" type="color" value="#79a94b"></label>
+                <label class="setting-row setting-toggle"><span><strong>Dark question cards</strong><small>Use a dark surface for questions, answers and result panels.</small></span><input id="dark-question-theme" type="checkbox"></label>
+                <label class="setting-row"><span data-i18n="settings.card">Question background</span><input type="color" data-palette="card"></label>
+                <label class="setting-row"><span data-i18n="settings.answer">Answer background</span><input type="color" data-palette="answer"></label>
+                <label class="setting-row"><span data-i18n="settings.ink">Question and answer text</span><input type="color" data-palette="ink"></label>
+                <button class="small-button" type="button" id="reset-palette" data-i18n="settings.resetPalette">Reset card colors</button>
+              </section>
+              <section class="settings-section" data-settings-section="questions" hidden>
+                <h2 data-i18n="settings.questions">Questions</h2>
+                <strong data-i18n="settings.toolbar">Question toolbar</strong>
+                <div id="action-layout" class="navigation-settings-list"></div>
+                <button class="small-button" id="reset-actions" type="button" data-i18n="settings.resetActions">Reset toolbar</button>
+                <label class="setting-row setting-toggle"><span><strong data-i18n="settings.automaticNext">Automatic next question</strong><small data-i18n="settings.automaticNextHint">Move on automatically after an answer is checked.</small></span><input id="automatic-next" type="checkbox" checked></label>
+                <label class="setting-row"><span><strong data-i18n="settings.autoNextDelay">Auto-next delay</strong><small id="auto-next-delay-label">1 second</small></span><input id="auto-next-delay" type="range" min="0.25" max="5" step="0.25" value="1"></label>
+              </section>
+              <section class="settings-section" data-settings-section="pipeline" hidden>
+                <h2 data-i18n="settings.pipeline">Files & Pipeline</h2>
+                <label class="setting-row"><span><strong data-i18n="settings.infer">Import unknown CSV question types</strong><small data-i18n="settings.inferHint">Infer the type from correct answers. Save unreadable CSV layouts in Storage for editing.</small></span><input type="checkbox" id="infer-types"></label>
+                <p class="settings-description">Image uploads are optimized locally when the browser supports WebP encoding. Animated and vector formats are preserved.</p>
+              </section>
+              <section class="settings-section" data-settings-section="navigation" hidden>
+                <h2>Navigation</h2>
+                <p class="settings-description">Drag items to change their order in the top bar. Use the checkboxes to show or hide individual items. If Settings is hidden, press ⌘, or Ctrl+, to return here.</p>
+                <div class="navigation-settings-list" id="navigation-settings-list" aria-label="Reorder navigation items"></div>
+                <div class="navigation-visibility-list" id="navigation-visibility-list"></div>
+                <label class="setting-row"><span><strong>Start-up tab</strong><small>Open this workspace when Testforge starts.</small></span><select id="startup-tab-select"><option value="core:tests">Tests</option><option value="core:storage">Storage</option><option value="core:edit-csv">Edit CSV</option></select></label>
+              </section>
+              <section class="settings-section" data-settings-section="localization" hidden>
+                <h2 data-i18n="settings.localization">Localization</h2>
+                <label class="setting-row"><span data-i18n="settings.language">Application language</span><select id="language-select"><option value="en">English</option></select></label>
+                <p class="settings-description" id="no-language-packs" data-i18n="settings.noLanguagePacks">No localization extensions installed.</p>
+              </section>
+              <section class="settings-section" data-settings-section="reset" hidden>
+                <h2>Reset application data</h2>
+                <div class="reset-setting-card"><div><strong>Reset settings</strong><p>Restore appearance, question, navigation and display preferences. Tests and installed extensions will remain.</p></div><button class="small-button" id="reset-settings-button" type="button">Reset Settings</button></div>
+                <div class="reset-setting-card"><div><strong>Reset extension settings</strong><p>Clear extension preference keys without removing installed extensions or their collected study data.</p></div><button class="small-button" id="reset-extension-settings-button" type="button">Reset Extension Settings</button></div>
+                <div class="reset-setting-card is-danger"><div><strong>Reset entire application</strong><p>Remove all tests, runs, settings, installed extensions, extension data, assets and Storage files from this browser.</p></div><button class="small-button danger-button" id="reset-application-button" type="button">Reset Application</button></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen extensions-screen" id="extensions-screen" hidden>
+        <div class="page-shell">
+          <div class="page-heading"><button class="icon-back" id="extensions-back" type="button" data-i18n-aria-label="navigation.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></svg></button><h1 data-i18n="extensions.title">Extensions</h1></div>
+          <button class="extension-drop-row" id="extension-drop-area" type="button"><span class="extension-drop-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span><span data-i18n="extensions.drop">Drag &amp; drop an extension here</span></button>
+          <div class="extensions-list" id="extensions-list"></div>
+        </div>
+      </section>
+
+      <section class="screen extension-tab-screen" id="extension-tab-screen" hidden>
+        <div class="page-shell">
+          <div class="extension-tab-view" id="extension-tab-view"></div>
+        </div>
+      </section>
+    </main>
+
+    <input id="file-input" type="file" accept=".test.zip,.csv,.txt,text/csv,text/plain" multiple hidden>
+    <input id="extension-input" type="file" accept=".testex.zip,application/zip" hidden>
+    <input id="workspace-input" type="file" accept=".testforge,application/json" hidden>
+    <div class="context-menu" id="storage-context-menu" hidden><button type="button" data-storage-action="edit" data-i18n="storage.edit">Edit</button><button type="button" data-storage-action="export">Export</button><button type="button" data-storage-action="delete">Delete</button></div>
+    <div class="context-menu" id="sort-menu" hidden></div>
+    <div class="context-menu" id="test-context-menu" hidden><button type="button" data-context-action="edit">Edit</button><button type="button" data-context-action="rename" data-i18n="context.rename">Rename</button><div class="menu-separator"></div><button type="button" data-context-action="pin" data-i18n="context.pin">Pin to Top</button><div class="move-menu"><button type="button" data-context-action="move-group" aria-haspopup="true" data-i18n="context.move">Move to Group</button><div id="group-targets" class="context-menu" hidden></div></div><div class="menu-separator"></div><button type="button" data-context-action="export" data-i18n="context.export">Export</button><button type="button" data-context-action="delete" data-i18n="context.delete">Delete</button></div>
+    <div class="modal-backdrop" id="workspace-export-backdrop" hidden>
+      <section class="utility-dialog workspace-export-dialog" role="dialog" aria-modal="true" aria-labelledby="workspace-export-title">
+        <header><h2 id="workspace-export-title">Export Workspace</h2><button class="modal-close" type="button" data-close-modal="workspace-export">×</button></header>
+        <p>Select the parts of your Testforge environment to include.</p>
+        <div class="workspace-export-options">
+          <label><input type="checkbox" id="export-tests" checked><span><strong>Tests</strong><small>Questions, groups, pinned state and saved progress.</small></span></label>
+          <label><input type="checkbox" id="export-settings" checked><span><strong>Settings</strong><small>Appearance, navigation and application preferences.</small></span></label>
+          <label><input type="checkbox" id="export-extensions" checked><span><strong>Extensions</strong><small>Installed packages, enabled state and extension data.</small></span></label>
+          <label><input type="checkbox" id="export-files" checked><span><strong>Files</strong><small>Storage files, images and workspace assets.</small></span></label>
+        </div>
+        <p class="modal-note" id="workspace-export-note">Required source files and referenced images are included automatically when Tests is selected.</p>
+        <footer><button class="secondary-button" type="button" data-close-modal="workspace-export">Cancel</button><button class="primary-button" id="workspace-export-confirm" type="button">Export selected</button></footer>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="extension-localization-backdrop" hidden>
+      <section class="utility-dialog localization-dialog" role="dialog" aria-modal="true" aria-labelledby="extension-localization-title">
+        <header><h2 id="extension-localization-title">Extension Localization</h2><button class="modal-close" type="button" data-close-modal="extension-localization">×</button></header>
+        <div class="localization-editor-meta"><label>Locale <input id="extension-localization-locale" type="text" value="uk" maxlength="16"></label><span id="extension-localization-source-count"></span></div>
+        <label class="localization-field-label" for="extension-localization-source">Source strings (JSON)</label>
+        <textarea id="extension-localization-source" class="localization-json" spellcheck="false" readonly></textarea>
+        <div class="localization-editor-actions"><button class="small-button" id="extension-localization-copy" type="button">Copy source strings</button><button class="small-button" id="extension-localization-load" type="button">Load translation</button></div>
+        <label class="localization-field-label" for="extension-localization-translation">Translated strings (JSON)</label>
+        <textarea id="extension-localization-translation" class="localization-json localization-translation" spellcheck="false" placeholder="Paste a translated JSON object here"></textarea>
+        <p class="modal-note" id="extension-localization-status">Keep the same keys and placeholders such as {count} or {name}.</p>
+        <footer><button class="secondary-button" type="button" data-close-modal="extension-localization">Cancel</button><button class="primary-button" id="extension-localization-save" type="button">Save and apply</button></footer>
+      </section>
+    </div>
+    <div class="answer-sheet-backdrop" id="answer-sheet-backdrop" hidden>
+      <section class="answer-sheet-dialog" role="dialog" aria-modal="true" aria-labelledby="answer-sheet-title">
+        <header class="answer-sheet-header"><h2 id="answer-sheet-title" data-i18n="runner.answerSheet">Answer Sheet</h2><span id="answer-sheet-count">0 of 0</span><button class="answer-sheet-close" id="answer-sheet-close" type="button" data-i18n-aria-label="common.close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+        <div class="answer-sheet-stats">
+          <div><i class="status-dot correct"></i><span data-i18n="answerSheet.correct">Correct</span><strong id="answer-sheet-correct">0</strong></div>
+          <div><i class="status-dot incorrect"></i><span data-i18n="answerSheet.incorrect">Incorrect</span><strong id="answer-sheet-incorrect">0</strong></div>
+          <div><i class="status-dot unanswered"></i><span data-i18n="answerSheet.unanswered">Unanswered</span><strong id="answer-sheet-unanswered">0</strong></div>
+        </div>
+        <div class="answer-sheet-grid" id="answer-sheet-grid"></div>
+      </section>
+    </div>
+    <div class="error-toast" id="error-toast" role="alert" hidden><span id="error-message"></span><button id="error-close" type="button" aria-label="Close">×</button></div>
+  </div>
+</body>
+</html>

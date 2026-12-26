@@ -1,0 +1,17 @@
+{
+  "id": "org.example.my-extension",
+  "name": "My extension",
+  "description": "A short description of what this extension adds.",
+  "version": "1.0.0",
+  "type": "feature",
+  "author": "Your name",
+  "engines": {
+    "testforge": ">=0.7.0 <1.0.0"
+  },
+  "entry": "main.js",
+  "permissions": [
+    "commands",
+    "events",
+    "ui.notify"
+  ]
+}

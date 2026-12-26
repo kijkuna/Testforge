@@ -1,0 +1,12 @@
+{
+  "id": "org.testforge.answer-time",
+  "name": "Answer Time",
+  "author": "Testforge",
+  "version": "1.0.0",
+  "description": "Earn five seconds for every fully correct answer in Tests.",
+  "type": "feature",
+  "engines": { "testforge": ">=0.8.1 <1.0.0" },
+  "entry": "main.js",
+  "permissions": ["ui.tabs", "ui.questions", "events", "storage", "i18n"],
+  "localization": { "source": "locales/en.json" }
+}

@@ -1,0 +1,47 @@
+import { readZip, decodeZipText } from './zip.js';
+import { parseQuestionCsv } from './questions.js';
+import { serializeQuestionsToCsv } from './csv-editor.js';
+import { NMT } from './formats.js';
+
+export async function unpackTest(file, reserve) {
+  return packageRecords(await readZip(file), file.name, reserve);
+}
+
+export function packageRecords(files, filename, reserve) {
+  const manifest = JSON.parse(decodeZipText(files, 'manifest.json'));
+  const subject = typeof manifest?.subject === 'string' && manifest.subject.trim();
+  if (!subject || subject.length > 100 || (manifest.format && !/^nmt( format)?$/i.test(manifest.format)))
+    throw new Error('Set subject and format "NMT" in manifest.json.');
+  const base = filename.replace(/\.test\.zip$/i, '').slice(0, 60);
+  const records = [];
+  const paths = new Map();
+  function add(name, content, mimeType) {
+    const key = reserve(name);
+    const blob = new Blob([content], { type: mimeType });
+    records.push({ key, name: key, blob, size: blob.size, mimeType, createdAt: Date.now() });
+    return key;
+  }
+
+  const source = decodeZipText(files, 'test.csv').replace(/(!\[[^\]]*\]\()([^)]+)\)/g, (full, prefix, path) => {
+    if (/^storage:\/\//i.test(path)) return full;
+    path = decodeURIComponent(path.trim()).replace(/^\.\//, '');
+    if (!files.has(path) && files.has('images/' + path)) path = 'images/' + path;
+    if (!paths.has(path)) {
+      const ext = path.match(/\.(png|jpe?g|gif|webp)$/i)?.[1].toLowerCase();
+      const data = files.get(path);
+      if (!ext || !data?.length || /(^|\/)\.\.?\/|^\/|[:\\]/.test(path)) throw new Error('Check image path: ' + path);
+      const name = base + '-' + path.split('/').pop().slice(-80);
+      const key = add(name, data, 'image/' + (ext === 'jpg' ? 'jpeg' : ext));
+      paths.set(path, 'storage://' + encodeURIComponent(key).replace(/\(/g, '%28').replace(/\)/g, '%29'));
+    }
+    return prefix + paths.get(path) + ')';
+  });
+  const parsed = parseQuestionCsv(source);
+  if (parsed.skippedRows.length) throw new Error(parsed.skippedRows[0].message);
+  if (parsed.subject && parsed.subject !== subject) throw new Error('Use the same subject in manifest.json and test.csv.');
+  for (const q of parsed.questions) Object.assign(q, { format: NMT, subject });
+  add(base + '.csv', serializeQuestionsToCsv(parsed.questions), 'text/csv');
+  if (records.at(-1).size > 10 * 1024 * 1024) throw new Error('Reduce test.csv to 10 MB.');
+  records.at(-1).format = NMT;
+  return records;
+}

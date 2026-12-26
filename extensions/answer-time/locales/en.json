@@ -1,0 +1,5 @@
+{
+  "tab": "Time",
+  "unavailable": "Time unavailable. Check browser storage.",
+  "error": "Cannot read saved time. Reopen the tab or check browser storage."
+}
