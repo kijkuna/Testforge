@@ -180,7 +180,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .settings-categories { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-right: 1px solid #c5c5c5; background: #dadada; }
 .settings-category { min-height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 5px; color: #333; background: transparent; font-size: 12px; text-align: left; cursor: pointer; }
 .settings-category:hover { background: #eaeaea; }
-.settings-category.is-active { background: #fafafa; font-weight: 600; box-shadow: inset 3px 0 var(--accent), 0 1px 3px #0002; }
+.settings-category.is-active { border-color: #b1b1b1; background: #f2f2f2; }
 .settings-content { min-width: 0; padding: 25px clamp(18px, 4vw, 36px); }
 .settings-section h2 { margin: 0 0 14px; color: #222; font-size: 18px; font-weight: 600; }
 .settings-layout { color-scheme: light; }

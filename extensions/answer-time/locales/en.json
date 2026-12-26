@@ -1,5 +1,10 @@
 {
   "tab": "Time",
+  "minutes": "Minutes",
+  "deduct": "Subtract",
+  "rate": "Seconds per correct answer",
+  "apply": "Apply",
+  "applied": "Rate saved",
   "unavailable": "Time unavailable. Check browser storage.",
-  "error": "Cannot read saved time. Reopen the tab or check browser storage."
+  "error": "Cannot update time. Check browser storage and reopen Time."
 }
