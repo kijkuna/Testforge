@@ -20,7 +20,3 @@ export function rating(subject, raw, maximum) {
   const index = Math.round(raw * max / maximum) - scale[0];
   return { approximate: maximum !== max || !Number.isInteger(raw), value: index < 0 ? null : scale[index + 1] };
 }
-
-export function maxPoints(q) {
-  return q.points ?? (q.type === 'matches' ? q.answers.length : q.type === 'input' ? 2 : 1);
-}

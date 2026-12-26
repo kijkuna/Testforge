@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Exam Open Sans";
-  src: url("../../assets/fonts/open-sans/OpenSans.ttf") format("truetype");
+  src: url("./open-sans/OpenSans.ttf") format("truetype");
   font-weight: 300 800;
   font-display: swap;
 }

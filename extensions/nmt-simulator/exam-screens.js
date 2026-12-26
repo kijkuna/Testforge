@@ -1,4 +1,4 @@
-import { renderMarkdown } from './markdown.js';
+import { renderMarkdown } from '../../src/core/markdown.js';
 import { node, button, showDialog } from './exam-dom.js';
 import { formatted } from './exam-entry.js';
 import { examText as t, instructions, entry } from './exam-uk.js';

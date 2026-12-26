@@ -601,6 +601,10 @@ For new extensions, prefer the shared Storage API (`files.storage`) and `storage
 
 `tests.create({ title, questions, parentTestId })` accepts an optional `parentTestId`. The core stores the relationship on the new test record when the referenced parent exists. This is used by Wrong Answers to create a Subtest associated with its originating test.
 
+### Site-provided tab views
+
+The site registers trusted views in `extensions/index.js`. Each registration specifies a configuration field, required permissions, a validator and a mount function. The host always checks `ui.tabs` and any additional permissions before validation. Only the trusted view receives local rendering services. ZIP packages cannot register a host module or provide a script URL. Regular HTML tabs keep their sandbox and `window.TestforgeTab` bridge.
+
 ### Native exam tabs
 
 A feature with `ui.tabs` and `tests.read` can register a native exam instead of sending HTML. The host validates the configuration and renders its own controls. The feature runtime remains sandboxed. No extension script is evaluated inside the parent document.
@@ -624,7 +628,7 @@ Each block contains subject slots. A string represents one subject and a list re
 
 Use a nonempty title and subject names of up to 100 characters. Specify an integer from 1 through 300 minutes. Each list must have 1–20 entries. Missing permissions or malformed configurations reject registration. Removing the tab or disabling the extension disposes of its timer and attempt.
 
-With `tests.read`, `api.tests.list()` and `api.tests.read(id)` expose `format` and optional `subject`. `api.tests.read(id)` includes an optional positive integer `points` per question. For example, `const weight = (await api.tests.read(id)).questions[0].points` returns `undefined` when a question uses the default weight. Invalid weights are reported as invalid CSV rows and reject a package import. See [NMT format](NMT.md) for scoring and package layout.
+With `tests.read`, `api.tests.list()` and `api.tests.read(id)` expose `format` and optional `subject`. `api.tests.read(id)` includes an optional positive integer `points` per question. For example, `const weight = (await api.tests.read(id)).questions[0].points` returns `undefined` when a question uses the default weight. Invalid weights are reported as invalid CSV rows and reject a package import. See [NMT format](../extensions/nmt-simulator/README.md) for scoring and package layout.
 
 The host offers per-subject random or fixed file selection and requests fullscreen on the timed start gesture. If denied, the attempt continues in the browser window. During a timed block, loss of focus or visibility and fullscreen exit trigger a local warning. The third incident ends the attempt. User names and warning counts are not sent to the extension.
 

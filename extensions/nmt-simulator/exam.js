@@ -2,30 +2,10 @@ import { renderMatches } from './exam-matches.js';
 import { subjectChoice, openReference, guidePage, finishPrompt, breakPage, strikeScreen } from './exam-screens.js';
 import { node, button, showDialog } from './exam-dom.js';
 import { formatted, loginForm, rulesPage, examTicket } from './exam-entry.js';
-import { maxPoints, rating } from './nmt-score.js';
+import { rating } from './nmt-score.js';
 import { forwardLabel, startCopy, examText as t, entry, instructionsByType } from './exam-uk.js';
-import { special, renderFields } from './formats.js';
-import { scoreQuestionSelection } from './questions.js';
-
-export function examConfig(data, files = []) {
-  const validName = value => typeof value === 'string' && value.trim() && value.length <= 100;
-  const validList = list => Array.isArray(list) && list.length > 0 && list.length <= 20;
-  if (!validName(data.title) || !Number.isInteger(data.minutes) || data.minutes < 1 || data.minutes > 300 ||
-      !validList(data.blocks) || !data.blocks.every(block => validList(block) && block.every(slot =>
-        validName(slot) || (validList(slot) && slot.every(validName))))) throw new Error('Invalid exam configuration.');
-  const refs = data.references ?? [];
-  if (!Array.isArray(refs) || refs.length > 20) throw new Error('Invalid exam references.');
-  const references = refs.map(ref => {
-    if (!validName(ref?.name) || !validList(ref.pages)) throw new Error('Invalid exam reference.');
-    const pages = ref.pages.map(path => {
-      const file = files.find(item => item.path === path);
-      if (!file || !/\.png$/i.test(path)) throw new Error('Missing PNG in exam package.');
-      return new Blob([file.content], { type: 'image/png' });
-    });
-    return { name:ref.name, pages };
-  });
-  return { ...data, references };
-}
+import { maxPoints, special, renderFields } from '../../src/core/formats.js?v=0.8.1-mobile4';
+import { scoreQuestionSelection } from '../../src/core/questions.js';
 
 const normalize = text => text.toLowerCase().replace(/[^\p{L}\d]/gu, '');
 

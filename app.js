@@ -1,7 +1,6 @@
-import { maxPoints } from './src/core/nmt-score.js';
+import { prepareTabView } from './src/core/tab-views.js';
 import { unpackTest } from './src/core/test-package.js';
-import { formatOf, special, renderFields, NMT } from './src/core/formats.js';
-import { mountExam, examConfig } from './src/core/exam.js';
+import { formatOf, special, maxPoints, renderFields, NMT } from './src/core/formats.js?v=0.8.1-mobile4';
 import { bindReorder } from './src/core/reorder.js';
 import { i18n } from './src/core/i18n.js?v=0.8.1-mobile2';
 import { addStorageFiles, storageIsPersistent, storeClear, storeDelete, storeGet, storeGetAll, storePut } from './src/core/storage.js?v=0.8.1-fix2';
@@ -954,7 +953,7 @@ function questionIsCorrect(questionIndex) {
   return Boolean(test && scoreQuestionSelection(test.questions[questionIndex], selectedAnswers(questionIndex)) === 1);
 }
 
-function writeExamText(node, value) {
+function writeQuestionText(node, value) {
   node.classList.add('markdown-content');
   renderMarkdown(node, value, { latex: true });
   queueMicrotask(() => hydrateMarkdownImages(node));
@@ -1142,7 +1141,7 @@ function renderCurrentQuestion(isFirstRender = false, direction = 'next', animat
       currentRun.answers[questionIndex] = values;
       saveCurrentRun();
       elements.questionNext.textContent = i18n.t(values.length ? 'runner.checkNext' : position === total - 1 ? 'runner.finish' : 'runner.next');
-    }, isChecked, writeExamText, i18n.t('runner.input'));
+    }, isChecked, writeQuestionText, i18n.t('runner.input'));
     if (isChecked) elements.answerOptions.append(createElement('strong', '', i18n.t('runner.solution') + ' ' + question.answers.join(', ')));
   } else question.options.forEach(option => elements.answerOptions.append(createOption(question, questionIndex, option)));
 
@@ -2347,7 +2346,7 @@ function getContributionList(extensionId) {
 function discardTabViews(extensionId, tabId) {
   for (const frame of [...elements.extensionTabView.children]) {
     if (frame.ownerId === extensionId && (tabId == null || tabId === frame.tabId)) {
-      frame.exam?.dispose();
+      frame.controller?.dispose();
       frame.remove();
     }
   }
@@ -2404,12 +2403,13 @@ function addExtensionContribution(record, category, data) {
     const id = validateContributionText(data.id, 'id', 80);
     const title = validateContributionText(data.title, 'title', 100);
     const titleKey = typeof data.titleKey === 'string' ? validateContributionText(data.titleKey, 'titleKey', 120) : null;
-    if (data.exam && !extensionHasPermission(record, 'tests.read')) throw new Error(i18n.t('error.extensionPermission'));
-    const exam = data.exam ? examConfig(data.exam, record.files) : null;
-    const html = exam ? null : validateContributionText(data.html, 'html', 100000);
+    const mount = prepareTabView(data, record.files, permission => {
+      if (!extensionHasPermission(record, permission)) throw new Error(i18n.t('error.extensionPermission'));
+    });
+    const html = mount ? null : validateContributionText(data.html, 'html', 100000);
     discardTabViews(record.id, id);
     contributions.tabs = contributions.tabs.filter((entry) => entry.id !== id);
-    contributions.tabs.push({ id, title, titleKey, html, exam });
+    contributions.tabs.push({ id, title, titleKey, html, mount });
     renderWorkspaceTabs();
   } else if (category === 'removeTab') {
     if (!extensionHasPermission(record, 'ui.tabs')) throw new Error(i18n.t('error.extensionPermission'));
@@ -2853,40 +2853,52 @@ function renderExtensionMenu() {
   });
 }
 
+async function loadTests() {
+  const sources = [];
+  const names = new Set();
+  for (const file of await storeGetAll('files')) {
+    if (classifyStoredFile(file) !== 'csv' || !file.blob || file.blob.size > MAX_FILE_SIZE) continue;
+    try {
+      sources.push({ name: file.name, ...buildQuestions(await file.blob.text()) });
+      names.add(file.name);
+    } catch { /* A stored CSV need not be a playable test. */ }
+  }
+  for (const test of library.tests) {
+    if (names.has(test.sourceFileName)) continue;
+    const { title: name, questions } = test;
+    sources.push({ name, questions, subject: questions[0]?.subject, format: formatOf(questions) });
+  }
+  return sources;
+}
+
 function openExtensionTab(extensionId, tabId) {
   const record = extensionManager.get(extensionId);
   const entry = extensionContributions.get(extensionId)?.tabs.find((tab) => tab.id === tabId);
   if (!record || !entry) return;
   activeWorkspaceTab = { extensionId, id: tabId };
   renderWorkspaceTabs();
-  if (entry.exam) {
+  if (entry.mount) {
     const container = elements.extensionTabView;
     let view;
     for (const child of container.children) {
       child.hidden = child.ownerId !== extensionId || child.tabId !== tabId;
       if (!child.hidden) view = child;
     }
-    if (!view) {
-      view = createElement('div', 'exam-view');
+    if (view) view.controller?.refresh();
+    else {
+      view = createElement('div');
       Object.assign(view, { ownerId: extensionId, tabId });
       container.append(view);
-      view.exam = mountExam(view, entry.exam, async () => {
-        const files = (await storeGetAll('files')).filter(file => classifyStoredFile(file) === 'csv' && file.blob?.size <= MAX_FILE_SIZE);
-        const sources = [];
-        for (const file of files) {
-          try {
-            const parsed = buildQuestions(await file.blob.text());
-            sources.push({ name: file.name, ...parsed });
-          } catch { /* Only playable files are offered. */ }
-        }
-        for (const test of library.tests) {
-          if (!sources.some(source => source.name === test.sourceFileName))
-            sources.push({ name: test.title, questions: test.questions, subject: test.questions[0]?.subject, format: formatOf(test.questions) });
-        }
-        return sources;
-      }, writeExamText);
+      entry.mount(view, { loadTests, writeQuestionText }).then(controller => {
+        if (!view.isConnected) return controller?.dispose();
+        view.controller = controller;
+        return controller.refresh();
+      }).catch(error => {
+        if (!view.isConnected) return;
+        view.remove();
+        showError(error.message);
+      });
     }
-    view.exam.refresh();
   } else renderSandboxView(elements.extensionTabView, entry.html, 'extension-view-frame', record, tabId);
   openTransientScreen('extensionTab');
 }
@@ -4115,7 +4127,7 @@ document.addEventListener('drop', (event) => {
   if (extensionFiles.length) extensionFiles.reduce((promise, file) => promise.then(() => installExtensionFile(file)), Promise.resolve());
 });
 document.addEventListener('keydown', (event) => {
-  if (document.querySelector('.exam-view.immersive')) return;
+  if (elements.extensionTabView.querySelector(':scope > .immersive:not([hidden])')) return;
   if ((event.metaKey || event.ctrlKey) && event.key === ',') {
     event.preventDefault();
     openSettings('navigation');

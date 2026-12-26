@@ -141,3 +141,7 @@ export function renderFields(container, question, selected, change, locked, writ
   group.append(grid, choices);
   container.append(group);
 }
+
+export function maxPoints(q) {
+  return q.points ?? (q.type === 'matches' ? q.answers.length : q.type === 'input' ? 2 : 1);
+}
