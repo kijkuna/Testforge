@@ -1,8 +1,12 @@
 const ENGLISH = {
+  'storage.title': 'Storage',
   'runner.tools': 'Show or hide question tools',
   'runner.expand': 'Enter full screen',
   'runner.collapse': 'Exit full screen',
   'groups.remove': 'Remove {name} and move its tests to Recents on Apply',
+  'storage.packages': 'Packages',
+  'storage.removePackage': 'Delete {name} and all its files? Tests using these images will lose access to them.',
+  'storage.packageError': 'Could not export this package. Check its CSV and images.',
   'menu.file': 'File',
   'menu.navigation': 'Navigation',
   'context.more': 'More actions',

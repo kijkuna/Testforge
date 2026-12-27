@@ -1534,3 +1534,15 @@ html.drag-active iframe { pointer-events: none; }
   .runner-expanded .question-panel { --prompt-image-height: min(43dvh, 490px); }
   .runner-expanded .question-stage { padding-bottom: 0; }
 }
+
+.storage-file-entry.package-folder { cursor: pointer; }
+.package-folder:focus-visible { outline: 2px solid var(--accent); }
+.storage-toolbar .page-heading h1 { overflow-wrap: anywhere; }
+@media (max-width: 760px) and (max-height: 740px) {
+  .question-panel { --prompt-image-height: clamp(125px, 100dvh - 486px, 250px); }
+  .runner-expanded .question-panel { --prompt-image-height: clamp(148px, 100dvh - 440px, 290px); }
+  .question-panel .question-heading { margin-block: 4px 8px; }
+  .answer-options { gap: 5px; }
+  .question-tools { margin-top: 4px; }
+  .question-navigation { padding-top: 2px; }
+}

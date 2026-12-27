@@ -1,15 +1,15 @@
 import { bindSwipe } from './src/core/touch-navigation.js';
 import { prepareTabView } from './src/core/tab-views.js';
-import { unpackTest } from './src/core/test-package.js';
+import { unpackTest, exportPackage, packageFolders } from './src/core/test-package.js?v=packages1';
 import { formatOf, special, maxPoints, renderFields, NMT } from './src/core/formats.js?v=0.8.1-mobile4';
 import { bindReorder } from './src/core/reorder.js';
 import { i18n } from './src/core/i18n.js?v=0.8.1-mobile5';
-import { addStorageFiles, storageIsPersistent, storeClear, storeDelete, storeGet, storeGetAll, storePut } from './src/core/storage.js?v=0.8.1-fix2';
-import { ExtensionManager, APP_VERSION, checkVersionRange, registerDefaultTypes } from './src/core/extensions.js?v=0.8.1-fix2';
+import { deleteStorageFiles, addStorageFiles, storageIsPersistent, storeClear, storeDelete, storeGet, storeGetAll, storePut } from './src/core/storage.js?v=packages1';
+import { ExtensionManager, APP_VERSION, checkVersionRange, registerDefaultTypes } from './src/core/extensions.js?v=packages1';
 import { createQuestionRecord, exactText as exactKey, parseQuestionCsv, scoreQuestionSelection } from './src/core/questions.js?v=0.8.1-fix4';
 import { renderMarkdown } from './src/core/markdown.js?v=0.8.1';
 import { isResumableRun, runProgressPercent } from './src/core/run-state.js?v=0.8.1';
-import { groupItems, classifyStoredFile } from './src/core/grouping.js?v=0.8.1-fix1';
+import { groupItems, classifyStoredFile } from './src/core/grouping.js?v=packages1';
 import { parseEditableCsv, serializeQuestionsToCsv, normalizeEditableRows, removeDuplicateQuestions, shuffleQuestions, balanceCorrectAnswers } from './src/core/csv-editor.js?v=0.8.1-fix4';
 
 const STORAGE_KEY = 'testforge.library.v3';
@@ -287,7 +287,8 @@ const localizationCatalogs = new Map();
 let activeHomePage = null;
 let activeWorkspaceTab = null;
 let contextTestId = null;
-let contextStorageFileName = null;
+let storageTarget = null;
+let openPackageId = null;
 let activeImportGroupId = null;
 let isSortingGroups = false;
 const pendingGroupDeletes = new Set();
@@ -1446,12 +1447,18 @@ function addImportedTest(fileName, questions, titleOverride = null, sourceFileNa
 }
 
 async function importPackage(file) {
-  const names = new Set((await storeGetAll('files')).map(f => f.name));
+  const stored = await storeGetAll('files');
+  const names = new Set(stored.map(f => f.name));
   const records = await unpackTest(file, name => {
     const unique = uniqueStorageName(name, names);
     names.add(unique);
     return unique;
   });
+  const base = file.name.replace(/\.test\.zip$/i, '');
+  const folders = new Set(stored.map(f => f.packageName));
+  for (let i = 2; folders.has(records.at(-1).packageName); i++) {
+    records.at(-1).packageName = base + ' (' + i + ').test.zip';
+  }
   await addStorageFiles(records);
   for (const { name, mimeType, size } of records) publishEvent('storage:file-created', {name, mimeType, size});
   return records.at(-1);
@@ -1621,6 +1628,13 @@ async function saveStorageBlob(filename, inputBlob, options = {}) {
     try { record.format = options.format || buildQuestions(await blob.text()).format; }
     catch { /* Storage also accepts arbitrary spreadsheets. */ }
   }
+  if (options.overwrite) {
+    const previous = files.find(file => file.name === name);
+    if (previous?.packageId) {
+      const { packageId, packageName, archivePath, manifest } = previous;
+      Object.assign(record, { packageId, packageName, archivePath, manifest });
+    }
+  }
   await storePut('files', record);
   publishEvent('storage:file-created', { name: record.name, mimeType: record.mimeType, size: record.size });
   return record;
@@ -1678,11 +1692,12 @@ function getStorageObjectUrl(file) {
   return url || '';
 }
 
-function showStorageContextMenu(event, fileName) {
+function showStorageContextMenu(event, target) {
   event.preventDefault();
-  contextStorageFileName = fileName;
+  storageTarget = target;
   const menu = elements.storageContextMenu;
-  menu.querySelector('[data-storage-action="edit"]').hidden = !/\.csv$/i.test(fileName);
+  menu.querySelector('[data-storage-action="edit"]').hidden = !/\.csv$/i.test(target.name);
+  menu.querySelector('[data-storage-action="delete"]').hidden = Boolean(openPackageId);
   menu.hidden = false;
   const width = 160;
   const height = menu.offsetHeight || 72;
@@ -1692,13 +1707,30 @@ function showStorageContextMenu(event, fileName) {
 
 function closeStorageContextMenu() {
   elements.storageContextMenu.hidden = true;
-  contextStorageFileName = null;
+  storageTarget = null;
 }
 
 async function handleStorageContextAction(action) {
-  const name = contextStorageFileName;
+  const target = storageTarget;
   closeStorageContextMenu();
-  if (!name) return;
+  if (!target) return;
+  const name = target.name;
+  if (target.folder) {
+    if (action === 'export') {
+      try { downloadBlob(name, await exportPackage(target)); }
+      catch { showError(i18n.t('storage.packageError')); }
+    } else if (action === 'delete' && window.confirm(i18n.t('storage.removePackage', {name}))) {
+      const keys = target.members.map(file => file.key);
+      try { await deleteStorageFiles(keys); }
+      catch { return showError(i18n.t('error.storage')); }
+      for (const key of keys) {
+        releaseFileUrls(key);
+        publishEvent('storage:file-deleted', {name:key});
+      }
+      await renderStorage();
+    }
+    return;
+  }
   const file = await storeGet('files', name);
   if (!file?.blob) return showError(`Storage file “${name}” is no longer available.`);
   if (action === 'edit') {
@@ -1724,16 +1756,33 @@ function makeStorageEntry(file, view) {
   const entry = createElement('article', `storage-file-entry${view === 'rows' ? ' storage-file-row' : ''}`);
   entry.tabIndex = 0;
   entry.dataset.fileName = file.name;
-  entry.addEventListener('contextmenu', (event) => showStorageContextMenu(event, file.name));
+  entry.addEventListener('contextmenu', (event) => showStorageContextMenu(event, file));
   entry.addEventListener('keydown', (event) => {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       const rect = entry.getBoundingClientRect();
-      showStorageContextMenu({ preventDefault() {}, clientX: rect.left + Math.min(100, rect.width / 2), clientY: rect.top + Math.min(24, rect.height / 2) }, file.name);
+      showStorageContextMenu({ preventDefault() {}, clientX: rect.left + Math.min(100, rect.width / 2), clientY: rect.top + Math.min(24, rect.height / 2) }, file);
     }
   });
   const category = classifyStoredFile(file);
   const media = createElement('div', 'storage-file-media');
-  if (category === 'images') {
+  if (file.folder) {
+    const image = document.createElement('img');
+    image.src = 'assets/images/folder.png';
+    image.alt = '';
+    media.append(image);
+    entry.classList.add('package-folder');
+    entry.setAttribute('role', 'button');
+    entry.onclick = () => {
+      openPackageId = file.packageId;
+      renderStorage().then(() => elements.storageBack.focus());
+    };
+    entry.onkeydown = event => {
+      if (event.target === entry && ['Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        entry.click();
+      }
+    };
+  } else if (category === 'images') {
     const image = document.createElement('img');
     image.src = getStorageObjectUrl(file);
     image.alt = file.name;
@@ -1746,11 +1795,12 @@ function makeStorageEntry(file, view) {
     media.append(icon);
   }
   const details = createElement('div', 'storage-file-details');
-  details.append(createElement('strong', '', file.name));
+  details.append(createElement('strong', '', openPackageId ? file.archivePath.split('/').pop() : file.name));
+  entry.title = file.name;
   details.append(createElement('span', '', formatBytes(file.size || file.blob?.size || 0)));
   if (file.format === NMT) details.append(createElement('span', 'format-label', NMT));
   entry.append(media, details);
-  addEntryMenu(entry, event => showStorageContextMenu(event, file.name));
+  addEntryMenu(entry, event => showStorageContextMenu(event, file));
   return entry;
 }
 
@@ -1759,7 +1809,15 @@ let storageRevision = 0;
 async function renderStorage() {
   if (!elements.storageList) return;
   const revision = ++storageRevision;
-  const files = (await storeGetAll('files')).sort(compareItems('storage'));
+  const { root, folders } = packageFolders(await storeGetAll('files'));
+  if (revision !== storageRevision) return;
+  const folder = folders.get(openPackageId);
+  if (!folder) openPackageId = null;
+  elements.storageScreen.querySelector('h1').textContent = folder?.name || i18n.t('storage.title');
+  if (folder) isSortingStorageGroups = false;
+  elements.storageDrop.hidden = Boolean(folder);
+  elements.storageSortToggle.hidden = Boolean(folder);
+  const files = (folder?.members || root).sort(compareItems('storage'));
   for (const file of files) {
     if (revision !== storageRevision) return;
     if (!file.format && classifyStoredFile(file) === 'csv' && file.blob?.size <= MAX_FILE_SIZE) {
@@ -1768,6 +1826,7 @@ async function renderStorage() {
   }
   if (revision !== storageRevision) return;
   const definitions = [
+    { key: 'packages', title: i18n.t('storage.packages') },
     { key: 'images', title: 'Images' }, { key: 'csv', title: 'CSV' },
     { key: 'text', title: 'TXT' }, { key: 'other', title: 'Other' },
   ];
@@ -1777,6 +1836,7 @@ async function renderStorage() {
     items: groupedByKey.get(definition.key)?.items || [],
   }));
   const rank = new Map((settings.storage?.categoryOrder || []).map((key, index) => [key, index]));
+  if (!rank.has('packages')) rank.set('packages', -1);
   allGroups.sort((a, b) => (rank.get(a.key) ?? 10000) - (rank.get(b.key) ?? 10000));
   const groups = isSortingStorageGroups ? allGroups : allGroups.filter((group) => group.items.length > 0);
   const view = settings.storage?.view === 'rows' ? 'rows' : 'grid';
@@ -4028,7 +4088,11 @@ elements.extensionsBack.addEventListener('click', returnToPreviousScreen);
 elements.helpBack.addEventListener('click', returnToPreviousScreen);
 elements.extensionDropArea.addEventListener('click', () => elements.extensionInput.click());
 elements.extensionInput.addEventListener('change', (event) => { installExtensionFile(event.target.files?.[0]); elements.extensionInput.value = ''; });
-elements.storageBack.addEventListener('click', returnToPreviousScreen);
+elements.storageBack.addEventListener('click', () => {
+  if (!openPackageId) return returnToPreviousScreen();
+  openPackageId = null;
+  renderStorage();
+});
 elements.storageContextMenu.addEventListener('click', (event) => { const action = event.target.closest('[data-storage-action]')?.dataset.storageAction; if (action) handleStorageContextAction(action); });
 document.addEventListener('pointerdown', (event) => { if (!elements.storageContextMenu.hidden && !elements.storageContextMenu.contains(event.target)) closeStorageContextMenu(); });
 elements.storageSortToggle.addEventListener('click', () => { isSortingStorageGroups = !isSortingStorageGroups; renderStorage(); });
@@ -4173,7 +4237,7 @@ document.addEventListener('dragover', event => {
   let zone = null;
   if (!event.target.closest('.main-nav-row')) {
     if (!elements.emptyScreen.hidden) zone = elements.dropArea;
-    if (!elements.storageScreen.hidden) zone = elements.storageDrop;
+    if (!elements.storageScreen.hidden && !openPackageId) zone = elements.storageDrop;
     if (!elements.extensionsScreen.hidden) zone = elements.extensionDropArea;
     if (!elements.libraryScreen.hidden) zone = event.target.closest('.test-group')?.querySelector('.upload-tile');
   }
@@ -4191,7 +4255,7 @@ document.addEventListener('drop', (event) => {
   event.preventDefault();
   if (event.target.closest('.main-nav-row')) return;
   if (!elements.storageScreen.hidden) {
-    void importStorageFiles(files);
+    if (!openPackageId) void importStorageFiles(files);
     return;
   }
   if (elements.emptyScreen.hidden && elements.libraryScreen.hidden && elements.extensionsScreen.hidden) return;
@@ -4209,6 +4273,8 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.key === 'Escape') {
+    if (openPackageId && !elements.storageScreen.hidden && elements.storageContextMenu.hidden && sortMenu.hidden &&
+        elements.workspaceExportBackdrop.hidden && elements.fileMenu.hidden) elements.storageBack.click();
     if (runnerExpanded() && elements.answerSheetBackdrop.hidden) setRunnerExpanded(false);
     closeSort();
     if (isSortingGroups && !elements.libraryScreen.hidden) elements.groupsSortToggle.click();

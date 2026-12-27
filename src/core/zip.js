@@ -174,3 +174,41 @@ export function decodeZipText(files, path) {
     throw new Error(`File "${path}" is not valid UTF-8 text.`);
   }
 }
+
+// ZIP Store keeps already compressed images intact. All sizes are bounded by the import limits.
+export function writeZip(entries) {
+  const local = [], directory = [], encoder = new TextEncoder();
+  let offset = 0, directorySize = 0, total = 0;
+  if (entries.size > MAX_ENTRIES) throw new Error('Too many archive entries.');
+  for (const [path, bytes] of entries) {
+    const name = encoder.encode(path);
+    total += bytes.length;
+    if (!validateArchivePath(path) || name.length > 65535 || total > MAX_UNCOMPRESSED_SIZE)
+      throw new Error('Invalid archive path or size.');
+    const header = new DataView(new ArrayBuffer(30));
+    header.setUint32(0, 0x04034b50, true);
+    header.setUint16(4, 20, true);
+    header.setUint16(6, 0x800, true); // UTF-8
+    header.setUint16(12, 33, true); // 1980-01-01
+    header.setUint32(14, crc32(bytes), true);
+    header.setUint32(18, bytes.length, true);
+    header.setUint32(22, bytes.length, true);
+    header.setUint16(26, name.length, true);
+    const central = new DataView(new ArrayBuffer(46));
+    central.setUint32(0, 0x02014b50, true);
+    central.setUint16(4, 20, true);
+    new Uint8Array(central.buffer, 6).set(new Uint8Array(header.buffer, 4));
+    central.setUint32(42, offset, true);
+    local.push(header, name, bytes);
+    directory.push(central, name);
+    offset += 30 + name.length + bytes.length;
+    directorySize += 46 + name.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.size, true);
+  end.setUint16(10, entries.size, true);
+  end.setUint32(12, directorySize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...local, ...directory, end], {type:'application/zip'});
+}

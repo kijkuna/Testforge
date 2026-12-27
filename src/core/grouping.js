@@ -10,6 +10,7 @@ export function groupItems(items, classify, definitions) {
 }
 
 export function classifyStoredFile(file) {
+  if (file?.folder) return 'packages';
   const name = String(file?.name || '').toLowerCase();
   const mime = String(file?.mimeType || file?.blob?.type || '').toLowerCase().split(';', 1)[0].trim();
   if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(name)) return 'images';

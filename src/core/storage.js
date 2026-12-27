@@ -203,3 +203,18 @@ export async function storeClear(storeName) {
 export function storageIsPersistent() {
   return !memoryFallback;
 }
+
+export async function deleteStorageFiles(keys) {
+  const db = await openDatabase();
+  if (!db) {
+    for (const key of keys) memoryStore('files').delete(key);
+    return;
+  }
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite');
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error('Could not remove package.'));
+    const files = tx.objectStore('files');
+    for (const key of keys) files.delete(key);
+  });
+}

@@ -1,5 +1,5 @@
-import { readZip, decodeZipText } from './zip.js?v=0.8.1';
-import { storeDelete, storeGetAll, storePut } from './storage.js?v=0.8.1-fix2';
+import { readZip, decodeZipText } from './zip.js?v=packages1';
+import { storeDelete, storeGetAll, storePut } from './storage.js?v=packages1';
 
 export const APP_VERSION = '0.8.1';
 export const EXTENSION_ARCHIVE_SUFFIX = '.testex.zip';
