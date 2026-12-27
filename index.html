@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#3b3b3b">
   <meta name="description" content="A lightweight, extensible browser-based test runner.">
   <title>Tests</title>
-  <link rel="stylesheet" href="styles.css?v=0.8.1-mobile3">
+  <link rel="stylesheet" href="styles.css?v=0.8.1-mobile5">
   <script type="module" src="extensions/index.js"></script>
-  <script type="module" src="app.js?v=0.8.1-mobile4"></script>
+  <script type="module" src="app.js?v=0.8.1-mobile5"></script>
 </head>
 <body>
   <div class="application">
@@ -121,11 +121,16 @@
           <article class="question-panel" id="question-panel">
             <div class="countdown-track" id="countdown-track" hidden><div class="countdown-fill" id="countdown-fill"></div></div>
             <div class="question-panel-content" id="question-panel-content">
-              <div class="question-card-toolbar">
-                <button class="icon-back runner-back" id="test-exit" type="button" data-i18n-aria-label="navigation.back" aria-label="Back to tests"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></svg></button>
-                <button class="answer-sheet-open" id="answer-sheet-open" type="button" data-i18n-aria-label="runner.answerSheet" aria-label="Answer Sheet"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15h18"/><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
-                <div class="question-extension-actions" id="question-extension-actions"></div>
-                <button class="question-theme-toggle" id="question-theme-toggle" type="button" aria-label="Switch to dark question card" title="Switch to dark theme"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon preview-icon"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg></button>
+              <div class="question-tools">
+                <div class="question-card-toolbar" id="runner-actions">
+                  <button class="icon-back runner-back" id="test-exit" type="button" data-i18n-aria-label="navigation.back" aria-label="Back to tests"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></svg></button>
+                  <button class="answer-sheet-open" id="answer-sheet-open" type="button" data-i18n-aria-label="runner.answerSheet" aria-label="Answer Sheet"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15h18"/><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
+                  <div class="question-extension-actions" id="question-extension-actions"></div>
+                  <button class="question-theme-toggle" id="question-theme-toggle" type="button" aria-label="Switch to dark question card" title="Switch to dark theme"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon preview-icon"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg></button>
+                </div>
+                <button id="runner-eye" type="button" aria-controls="runner-actions" aria-expanded="true" data-i18n-aria-label="runner.tools">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 Q12 -4 22 12 Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/></svg>
+                </button>
               </div>
               <div class="question-heading">
                 <h1 class="question-prompt markdown-content" id="question-prompt"></h1>

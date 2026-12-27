@@ -1,8 +1,9 @@
+import { bindSwipe } from './src/core/touch-navigation.js';
 import { prepareTabView } from './src/core/tab-views.js';
 import { unpackTest } from './src/core/test-package.js';
 import { formatOf, special, maxPoints, renderFields, NMT } from './src/core/formats.js?v=0.8.1-mobile4';
 import { bindReorder } from './src/core/reorder.js';
-import { i18n } from './src/core/i18n.js?v=0.8.1-mobile2';
+import { i18n } from './src/core/i18n.js?v=0.8.1-mobile5';
 import { addStorageFiles, storageIsPersistent, storeClear, storeDelete, storeGet, storeGetAll, storePut } from './src/core/storage.js?v=0.8.1-fix2';
 import { ExtensionManager, APP_VERSION, checkVersionRange, registerDefaultTypes } from './src/core/extensions.js?v=0.8.1-fix2';
 import { createQuestionRecord, exactText as exactKey, parseQuestionCsv, scoreQuestionSelection } from './src/core/questions.js?v=0.8.1-fix4';
@@ -289,6 +290,7 @@ let contextTestId = null;
 let contextStorageFileName = null;
 let activeImportGroupId = null;
 let isSortingGroups = false;
+const pendingGroupDeletes = new Set();
 let isSortingStorageGroups = false;
 
 let localizationTargetExtensionId = null;
@@ -397,6 +399,8 @@ document.addEventListener('keydown', event => {
   }
 });
 function showScreen(screenName) {
+  if (screenName !== 'test' && runnerExpanded()) setRunnerExpanded(false);
+  document.body.classList.toggle('running-test', screenName === 'test');
   setExpanded(false);
   closeSort();
   const screens = {
@@ -819,7 +823,7 @@ function renderLibrary(show = true) {
   const fragment = document.createDocumentFragment();
   library.groupOrder.forEach((groupId) => {
     const group = groupMap.get(groupId);
-    if (!group) return;
+    if (!group || pendingGroupDeletes.has(groupId)) return;
     const section = createElement('section', `test-group test-group-${groupId === '__default__' ? 'default' : 'custom'}`);
     section.dataset.groupId = groupId;
     const heading = createElement('h2', 'test-group-heading');
@@ -829,6 +833,19 @@ function renderLibrary(show = true) {
       bindReorder(section, { vertical: true });
     }
     heading.append(createElement('span', 'test-group-title', group.title));
+    if (isSortingGroups && groupId !== '__default__') {
+      const remove = createElement('button', 'remove-group', '×');
+      remove.type = 'button';
+      remove.title = i18n.t('groups.remove', { name: group.title });
+      remove.setAttribute('aria-label', remove.title);
+      remove.onpointerdown = event => event.stopPropagation();
+      remove.onclick = () => {
+        pendingGroupDeletes.add(groupId);
+        section.remove();
+        document.querySelector('#tests-apply').focus({ preventScroll: true });
+      };
+      heading.append(remove);
+    }
     if (isSortingGroups || groupId !== '__default__' || groupId !== library.groupOrder[0]) section.append(heading);
     if (!isSortingGroups) {
       const collection = createElement('div', `test-group-collection ${library.view}-view`);
@@ -1017,7 +1034,7 @@ function createOption(question, questionIndex, option) {
   const label = createElement('span', 'option-label markdown-content');
   renderMarkdown(label, option, { latex: question.format === NMT || isRendererEnabled('latex') });
   button.append(label);
-  void hydrateMarkdownImages(label);
+  queueMicrotask(() => hydrateMarkdownImages(label));
   if (isChecked && (correctOption || (selected && !correctOption))) {
     const icon = createElement('span', `option-state-icon ${correctOption ? 'is-correct' : 'is-wrong'}`);
     icon.append(makeSvgIcon(correctOption ? 'check' : 'cross'));
@@ -1042,7 +1059,6 @@ function createOption(question, questionIndex, option) {
     const correct = questionIsCorrect(questionIndex);
     animateAnswerFeedback(correct);
     publishEvent('question:answered', { testId: currentRun.testId, questionIndex, correct, selected: [option] });
-    renderAnswerSheet();
     if (settings.questions.automaticNext) scheduleAdvance(correct ? 300 : settings.questions.autoNextDelay * 1000, !correct);
   });
   return button;
@@ -1166,7 +1182,6 @@ function renderCurrentQuestion(isFirstRender = false, direction = 'next', animat
 
   if (!autoAdvanceTimer) hideCountdown();
   if (!isFirstRender && animate) elements.questionPanelContent.classList.add(direction === 'back' ? 'is-entering-back' : 'is-entering');
-  renderAnswerSheet();
   showScreen('test');
 }
 
@@ -1195,6 +1210,11 @@ function resumePendingAutoAdvance() {
 function navigateTo(position, direction) {
   if (!currentRun || isTransitioning) return;
   if (position < 0 || position >= currentRun.order.length) return;
+  if (mobileRunner.matches || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    commitPosition(position, direction, false);
+    if (mobileRunner.matches) window.scrollTo(0, 0);
+    return;
+  }
   const content = elements.questionPanelContent;
   content.classList.remove('is-entering', 'is-entering-back');
   content.classList.add(direction === 'back' ? 'is-leaving-back' : 'is-leaving-next');
@@ -1203,12 +1223,16 @@ function navigateTo(position, direction) {
   elements.questionNext.disabled = true;
   transitionTimer = window.setTimeout(() => {
     transitionTimer = null;
-    currentRun.position = position;
-    currentRun.maxPosition = Math.max(Number.isInteger(currentRun.maxPosition) ? currentRun.maxPosition : 0, position);
-    isTransitioning = false;
-    saveCurrentRun();
-    renderCurrentQuestion(false, direction, true);
+    commitPosition(position, direction, true);
   }, TRANSITION_MS);
+}
+
+function commitPosition(position, direction, animate) {
+  currentRun.position = position;
+  currentRun.maxPosition = Math.max(Number.isInteger(currentRun.maxPosition) ? currentRun.maxPosition : 0, position);
+  isTransitioning = false;
+  saveCurrentRun();
+  renderCurrentQuestion(false, direction, animate);
 }
 
 function moveNext(fromAutoAdvance = false) {
@@ -2537,6 +2561,52 @@ function isRendererEnabled(id) {
 }
 
 const toolbar = elements.questionExtensionActions.closest('.question-card-toolbar');
+const mobileRunner = matchMedia('(max-width: 760px), (pointer: coarse)');
+const eye = document.querySelector('#runner-eye');
+eye.onclick = () => {
+  const collapsed = toolbar.parentElement.classList.toggle('collapsed');
+  eye.setAttribute('aria-expanded', String(!collapsed));
+};
+const expandRunner = createElement('button', 'runner-expand');
+expandRunner.type = 'button';
+expandRunner.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg>';
+const runnerExpanded = () => document.body.classList.contains('runner-expanded');
+let ownsFullscreen = false;
+function setRunnerExpanded(enabled) {
+  document.body.classList.toggle('runner-expanded', enabled);
+  expandRunner.setAttribute('aria-pressed', String(enabled));
+  expandRunner.setAttribute('aria-label', i18n.t(enabled ? 'runner.collapse' : 'runner.expand'));
+  expandRunner.querySelector('path').setAttribute('d', enabled
+    ? 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6'
+    : 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6');
+  if (!enabled && ownsFullscreen) {
+    ownsFullscreen = false;
+    if (document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {});
+  }
+}
+function toggleRunnerFullscreen() {
+  setRunnerExpanded(!runnerExpanded());
+  if (runnerExpanded() && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().then(() => {
+      ownsFullscreen = true;
+      if (!runnerExpanded()) setRunnerExpanded(false);
+    }).catch(() => {}); // Keep the in-page view on browsers without native fullscreen.
+  }
+  window.scrollTo(0, 0);
+}
+document.addEventListener('fullscreenchange', () => {
+  if (ownsFullscreen && !document.fullscreenElement) setRunnerExpanded(false);
+});
+mobileRunner.addEventListener('change', () => {
+  if (!mobileRunner.matches) setRunnerExpanded(false);
+  renderQuestionExtensionActions();
+});
+bindSwipe(elements.questionPanel, () => {
+  if (!mobileRunner.matches || !currentRun || currentRun.completed || isTransitioning ||
+      elements.testScreen.hidden || !elements.answerSheetBackdrop.hidden) return null;
+  return currentRun.position;
+}, step => navigateTo(currentRun.position + step, step > 0 ? 'next' : 'back'));
+
 const coreActions = [
   { id: 'back', button: elements.testExit, run: () => openLibrary(true) },
   { id: 'sheet', button: elements.answerSheetOpen, run: openAnswerSheet },
@@ -2568,8 +2638,10 @@ function renderQuestionExtensionActions() {
       }) });
     }
   });
+  if (mobileRunner.matches) setRunnerExpanded(runnerExpanded());
   const defaults = [coreActions[0], coreActions[1], ...actions.filter(a => a.side !== 'right'),
     { id: 'space' }, ...actions.filter(a => a.side === 'right'), coreActions[2]];
+  if (mobileRunner.matches) defaults.push({ id: 'fullscreen', button: expandRunner, run: toggleRunnerFullscreen });
   const byKey = new Map(defaults.map(a => [JSON.stringify([a.extensionId || null, a.id]), a]));
   const preferences = settings.questions;
   const order = Array.isArray(preferences.toolbarOrder) ? [...new Set(preferences.toolbarOrder)] : [];
@@ -3921,9 +3993,12 @@ elements.viewRows.addEventListener('click', () => { setView('rows'); renderLibra
 elements.viewGrid.addEventListener('click', () => { setView('grid'); renderLibrary(); });
 elements.scaleDown.addEventListener('click', () => setLibraryScale(library.scale - 10));
 elements.scaleUp.addEventListener('click', () => setLibraryScale(library.scale + 10));
-elements.groupsSortToggle.addEventListener('click', () => { isSortingGroups = !isSortingGroups; renderLibrary(false); });
+elements.groupsSortToggle.addEventListener('click', () => { pendingGroupDeletes.clear(); isSortingGroups = !isSortingGroups; renderLibrary(false); });
 elements.groupCreateButton.addEventListener('click', createTestGroup);
 document.querySelector('#tests-apply').onclick = () => {
+  library.groups = library.groups.filter(group => !pendingGroupDeletes.has(group.id));
+  for (const test of library.tests) if (pendingGroupDeletes.has(test.groupId)) test.groupId = null;
+  pendingGroupDeletes.clear();
   library.groupOrder = [...elements.testCollection.children].map(node => node.dataset.groupId);
   isSortingGroups = false;
   saveLibrary();
@@ -4134,6 +4209,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.key === 'Escape') {
+    if (runnerExpanded() && elements.answerSheetBackdrop.hidden) setRunnerExpanded(false);
     closeSort();
     if (isSortingGroups && !elements.libraryScreen.hidden) elements.groupsSortToggle.click();
     if (isSortingStorageGroups && !elements.storageScreen.hidden) elements.storageSortToggle.click();

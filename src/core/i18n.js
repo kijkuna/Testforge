@@ -1,4 +1,8 @@
 const ENGLISH = {
+  'runner.tools': 'Show or hide question tools',
+  'runner.expand': 'Enter full screen',
+  'runner.collapse': 'Exit full screen',
+  'groups.remove': 'Remove {name} and move its tests to Recents on Apply',
   'menu.file': 'File',
   'menu.navigation': 'Navigation',
   'context.more': 'More actions',
