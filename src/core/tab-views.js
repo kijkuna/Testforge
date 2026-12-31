@@ -13,6 +13,7 @@ export function prepareTabView(data, files, requirePermission) {
     for (const permission of adapter.permissions) requirePermission(permission);
     const config = adapter.validate(data[field], files);
     return async (root, services) => adapter.mount(root, config, {
+      importPackage: services.importPackage,
       writeQuestionText: services.writeQuestionText,
       loadTests: adapter.permissions.includes('tests.read') ? services.loadTests : undefined,
     });

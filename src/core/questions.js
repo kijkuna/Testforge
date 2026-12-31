@@ -1,4 +1,4 @@
-import { parsePoints, decimal, special, structuredQuestion, formatOf, NMT } from './formats.js';
+import { parsePoints, adapterFor, special, resolveFormat, formatOf, DEFAULT } from './formats.js';
 /**
  * Shared question parsing and validation for the built-in CSV importer and
  * extension API. Answer and option matching preserves capitalization because
@@ -17,15 +17,9 @@ export function scoreQuestionSelection(question, selectedValues) {
   const correct = [...new Set((question?.answers || []).map(exactText).filter(Boolean))];
   const selected = [...new Set((selectedValues || []).map(exactText).filter(Boolean))];
   if (!correct.length) return 0;
-  if (question.type === 'input' && decimal(correct[0]) !== null)
-    return Number(selected.length === 1 && decimal(selected[0]) === decimal(correct[0]));
-  const selectedSet = new Set(selected);
+  if (special(question.type)) return adapterFor(question.type).score(question.type, correct, selected);
   const correctSet = new Set(correct);
   if (selected.length === correct.length && selected.every((value) => correctSet.has(value))) return 1;
-  if (question.type === 'matches') {
-    const hits = correct.filter(pair => selectedSet.has(pair) && selected.filter(v => v.split(':')[0] === pair.split(':')[0]).length === 1);
-    return hits.length / correct.length;
-  }
   if (question?.type !== 'multiple_choice') return 0;
   const hits = selected.filter((value) => correctSet.has(value)).length;
   const misses = selected.filter((value) => !correctSet.has(value)).length;
@@ -92,7 +86,7 @@ export function createQuestionRecord(input, { label = 'Question' } = {}) {
 
   if (!question) throw new Error(`${label}: question text is missing.`);
   if (special(type)) {
-    try { return { question: structuredQuestion(type, question, rawOptions, rawAnswers), warnings: [] }; }
+    try { return { question: adapterFor(type).create(type, question, rawOptions, rawAnswers), warnings: [] }; }
     catch (error) { throw new Error(label + ': ' + error.message); }
   }
   if (!['single_choice', 'multiple_choice'].includes(type)) {
@@ -276,7 +270,7 @@ export function parseQuestionCsv(rawText, { inferTypes = false } = {}) {
   if (subjects.length > 1 || formats.length > 1) throw new Error('Use one subject and format per CSV.');
   const subject = subjects[0] || '';
   const declared = formats[0] || '';
-  if (declared && !/^(default|nmt)( format)?$/i.test(declared)) throw new Error('Unknown CSV format.');
+  if (declared) resolveFormat(declared);
   const questions = [];
   const warnings = [];
   const skippedRows = [];
@@ -287,7 +281,7 @@ export function parseQuestionCsv(rawText, { inferTypes = false } = {}) {
     const answers = get('answer').split('|');
     try {
       let type = get('type').toLowerCase();
-      if (row.length > headers.length && type === 'input') throw new Error('Quote decimal commas, e.g. "4,5".');
+      if (row.length > headers.length && special(type)) throw new Error('Quote decimal commas, e.g. "4,5".');
       if (inferTypes && !special(type) && !['single_choice', 'multiple_choice'].includes(type)) {
         type = new Set(answers.map(exactText).filter(Boolean)).size > 1 ? 'multiple_choice' : 'single_choice';
         warnings.push(`Row ${rowNumber}: inferred ${type}.`);
@@ -312,7 +306,9 @@ export function parseQuestionCsv(rawText, { inferTypes = false } = {}) {
     throw new Error(`No valid questions were found. ${details}`.trim());
   }
 
-  const format = subject || /^nmt/i.test(declared) ? NMT : formatOf(questions);
-  if (format === NMT) questions.forEach(q => Object.assign(q, { format, subject }));
+  const format = declared ? resolveFormat(declared) : formatOf(questions);
+  if (questions.some(q => special(q.type) && adapterFor(q.type).name !== format))
+    throw new Error('Question type does not match the declared format.');
+  if (format !== DEFAULT || subject) questions.forEach(q => Object.assign(q, { format, subject }));
   return { format, subject, questions, warnings, skippedRows, sourceRows: rows.length - 1 };
 }

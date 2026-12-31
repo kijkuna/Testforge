@@ -282,3 +282,14 @@ body:has(.exam-view.immersive) .menu-bar { display:none; }
 @media(max-width:760px) {
   .extension-tab-view .exam-view:not(.immersive) { height:calc(100dvh - 45px); min-height:0; }
 }
+
+.exam-zno { margin-top: 22px; padding: 16px 0; border-top: 1px solid #ddd; }
+.exam-zno summary { cursor: pointer; font-weight: 600; }
+.exam-zno > div { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+.exam-zno label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.exam-zno label:first-child { flex: 1 1 320px; }
+.exam-zno :is(input,select) { min-width: 0; width: 100%; padding: 7px; border: 1px solid #ccc; border-radius: 4px; }
+.exam-zno p { overflow-wrap: anywhere; }
+.exam-zno button[hidden] { display: none; }
+
+.exam-view .typed-response { padding:9px; font-size:16px; max-width:100%; border:1px solid #aaa; border-radius:4px; }

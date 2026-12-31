@@ -33,7 +33,7 @@ function stylesheet(file) {
 }
 
 let resources;
-export async function mount(root, config, { loadTests, writeQuestionText }) {
+export async function mount(root, config, { loadTests, writeQuestionText, importPackage }) {
   resources ??= Promise.all([
     import('./exam.js'), stylesheet('exam.css'), stylesheet('exam-entry.css'),
   ]).catch(error => {
@@ -43,5 +43,5 @@ export async function mount(root, config, { loadTests, writeQuestionText }) {
   const [{ mountExam }] = await resources;
   if (!root.isConnected) return;
   root.classList.add('exam-view');
-  return mountExam(root, config, loadTests, writeQuestionText);
+  return mountExam(root, config, loadTests, writeQuestionText, importPackage);
 }

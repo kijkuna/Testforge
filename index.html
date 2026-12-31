@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#3b3b3b">
   <meta name="description" content="A lightweight, extensible browser-based test runner.">
   <title>Tests</title>
-  <link rel="stylesheet" href="styles.css?v=0.8.1-mobile5">
+  <link rel="stylesheet" href="styles.css?v=0.8.1-storage6">
   <script type="module" src="extensions/index.js"></script>
-  <script type="module" src="app.js?v=0.8.1-mobile5"></script>
+  <script type="module" src="app.js?v=0.8.1-storage6"></script>
 </head>
 <body>
   <div class="application">
@@ -178,7 +178,7 @@
           <div class="storage-toolbar library-toolbar">
             <div class="page-heading"><button class="icon-back" id="storage-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4M2 12h20"/></svg></button><h1>Storage</h1></div>
             <div class="storage-controls library-controls">
-              <div class="view-switch storage-sort-switch" role="group" aria-label="Storage category actions"><button class="view-button" id="storage-filter" type="button" data-i18n-title="sort.by" title="Sort by" aria-label="Sort by" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v2l-7 8v5l-4 2v-7L3 6Z"/></svg></button>
+              <div class="view-switch storage-sort-switch" role="group" aria-label="Storage category actions"><button class="view-button" id="storage-create" type="button" data-i18n-title="storage.create" aria-label="Create folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7l2 3h9v12H3zM9 14h6m-3-3v6"/></svg></button><button class="view-button" id="storage-filter" type="button" data-i18n-title="sort.by" title="Sort by" aria-label="Sort by" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v2l-7 8v5l-4 2v-7L3 6Z"/></svg></button>
               <button class="apply-order" id="storage-apply" type="button" data-i18n="sort.apply" hidden>Apply</button>
               <button class="view-button" id="storage-sort-toggle" type="button" aria-label="Sort storage categories" aria-pressed="false" title="Sort categories"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu preview-icon"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button></div>
               <div class="scale-control" role="group" aria-label="Storage scale"><button id="storage-scale-down" type="button" aria-label="Decrease scale">−</button><span id="storage-scale-value" class="scale-value-button">100%</span><button id="storage-scale-up" type="button" aria-label="Increase scale">+</button></div>
@@ -286,7 +286,7 @@
     <input id="file-input" type="file" accept=".test.zip,.csv,.txt,text/csv,text/plain" multiple hidden>
     <input id="extension-input" type="file" accept=".testex.zip,application/zip" hidden>
     <input id="workspace-input" type="file" hidden>
-    <div class="context-menu" id="storage-context-menu" hidden><button type="button" data-storage-action="edit" data-i18n="storage.edit">Edit</button><button type="button" data-storage-action="export">Export</button><button type="button" data-storage-action="delete">Delete</button></div>
+    <div class="context-menu" id="storage-context-menu" hidden><button type="button" data-storage-action="edit" data-i18n="storage.edit">Edit</button><button type="button" data-storage-action="rename" data-i18n="context.rename"></button><button type="button" data-storage-action="move" data-i18n="storage.move"></button><button type="button" data-storage-action="export">Export</button><button type="button" data-storage-action="delete">Delete</button></div>
     <div class="context-menu" id="sort-menu" hidden></div>
     <div class="context-menu" id="test-context-menu" hidden><button type="button" data-context-action="edit">Edit</button><button type="button" data-context-action="rename" data-i18n="context.rename">Rename</button><div class="menu-separator"></div><button type="button" data-context-action="pin" data-i18n="context.pin">Pin to Top</button><div class="move-menu"><button type="button" data-context-action="move-group" aria-haspopup="true" data-i18n="context.move">Move to Group</button><div id="group-targets" class="context-menu" hidden></div></div><div class="menu-separator"></div><button type="button" data-context-action="export" data-i18n="context.export">Export</button><button type="button" data-context-action="delete" data-i18n="context.delete">Delete</button></div>
     <div class="modal-backdrop" id="workspace-export-backdrop" hidden>

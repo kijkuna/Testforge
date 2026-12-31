@@ -1,6 +1,6 @@
 import { guardDrag } from '../../src/core/reorder.js';
 import { node, button } from './exam-dom.js';
-import { matchSides } from '../../src/core/formats.js';
+import { matchSides } from './format.js';
 import { examText as t } from './exam-uk.js';
 
 export function matchValues(left, pairs) {

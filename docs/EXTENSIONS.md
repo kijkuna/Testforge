@@ -643,3 +643,15 @@ await api.ui.setQuestionStatus('00:00:05');
 The runtime throws if the permission is missing. The host checks the permission too and rejects requests for non-string values or strings longer than 64 UTF-16 code units. The host renders text only and truncates long labels visually. Save any persistent data separately using the storage API.
 
 [Answer Time](../extensions/answer-time/main.js) combines this method with `question:answered`, scoped storage and a sandboxed tab. It counts fully correct answers from the moment the extension is enabled, including correct answers on new attempts. Skipped, partial and incorrect answers earn no time. Opening a saved attempt does not replay checked questions. NMT Simulator runs separately.
+
+### Package formats and Storage
+
+A package has manifest.json, test.csv and optional relative images. An explicit Default manifest overrides stale format labels on choice-only CSVs. The subject and variant are metadata, independent of the runner. The Tests runner accepts single_choice and multiple_choice in Default format. Other formats stay in Storage, including when imported through Tests. Extension-specific validators, grading and question types are registered by trusted site modules. Sandbox code cannot register executable format handlers.
+
+    {"format":"Default format","subject":"Історія України","variant":7}
+
+The native exam renderer can use an optional package import service with the files.storage permission in addition to ui.tabs and tests.read. For example, its host-side adapter can call
+
+    if (services.importPackage) await services.importPackage(new File([bytes], 'practice.test.zip'));
+
+Without permission the service is absent and manual Storage import still works. Invalid packages and oversized files reject the promise. This service is unavailable to iframe scripts. Local file listings expose displayName for presentation. Keep using name as the stable storage:// identifier across renames and folder moves.

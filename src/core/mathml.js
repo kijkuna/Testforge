@@ -9,6 +9,7 @@ const GREEK = {
 };
 
 const OPERATORS = {
+  lt: '<', gt: '>', vert: '|', circ: '°', infty: '∞', perp: '⊥', angle: '∠',
   cdot: '·', times: '×', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥',
   neq: '≠', ne: '≠', approx: '≈', equiv: '≡', in: '∈', notin: '∉', subset: '⊂', supset: '⊃',
   cup: '∪', cap: '∩', infinity: '∞', partial: '∂', nabla: '∇', sum: '∑', prod: '∏', int: '∫',
@@ -23,7 +24,9 @@ function el(name, text = null) {
 
 class LatexParser {
   constructor(source) {
-    this.source = String(source || '').slice(0, 4000);
+    this.source = String(source || '').slice(0, 4000)
+      .replace(/\\(?:limits|Big|big|scriptstyle|textstyle)\b/g, '')
+      .replace(/\\overrightarrow\b/g, '\\vec');
     this.index = 0;
   }
 
@@ -38,7 +41,7 @@ class LatexParser {
       const char = this.source[this.index];
       if (stop && char === stop) { this.index += 1; break; }
       if (/\s/.test(char)) { this.index += 1; continue; }
-      if (char === '}' || char === ']') break;
+      if (char === '}') break;
       let atom = this.atom();
       let sub = null;
       let sup = null;
@@ -61,16 +64,16 @@ class LatexParser {
   }
 
   scriptValue() {
-    if (this.source[this.index] === '{') {
-      this.index += 1;
-      return this.sequence('}');
-    }
-    return this.atom();
+    return this.group();
   }
 
   group() {
+    while (/\s/.test(this.source[this.index] || '')) this.index++;
+    if (this.index >= this.source.length) return el('mrow');
+    if (/\d/.test(this.source[this.index])) return el('mn', this.source[this.index++]);
+    if (/[A-Za-z]/.test(this.source[this.index])) return el('mi', this.source[this.index++]);
     if (this.source[this.index] !== '{') return this.atom();
-    this.index += 1;
+    this.index++;
     return this.sequence('}');
   }
 
@@ -84,6 +87,26 @@ class LatexParser {
       return el('mo', ({ ',': '⁣', '%': '%', '$': '$', '{': '{', '}': '}' })[symbol] || symbol);
     }
     const name = this.source.slice(start, this.index);
+    if (name === 'mathop') return this.group();
+    if (name === 'begin' && this.source.startsWith('{cases}', this.index)) {
+      const end = this.source.indexOf('\\end{cases}', this.index);
+      if (end !== -1) {
+        const row = el('mrow'), table = el('mtable');
+        table.setAttribute('columnalign', 'left');
+        for (const line of this.source.slice(this.index + 7, end).split('\\\\')) {
+          const tr = el('mtr');
+          for (const column of line.split('&')) {
+            const td = el('mtd');
+            td.append(new LatexParser(column).parse());
+            tr.append(td);
+          }
+          table.append(tr);
+        }
+        row.append(el('mo', '{'), table);
+        this.index = end + '\\end{cases}'.length;
+        return row;
+      }
+    }
     if (name === 'frac' || name === 'dfrac' || name === 'tfrac') {
       const numerator = this.group(); const denominator = this.group();
       const fraction = el('mfrac'); fraction.append(numerator, denominator); return fraction;
@@ -121,7 +144,7 @@ class LatexParser {
     if (name === 'left' || name === 'right' || name === 'displaystyle' || name === ',') return el('mrow');
     if (GREEK[name]) return el('mi', GREEK[name]);
     if (OPERATORS[name]) return el('mo', OPERATORS[name]);
-    const constants = { sin: 'sin', cos: 'cos', tan: 'tan', cot: 'cot', sec: 'sec', csc: 'csc', arcsin: 'arcsin', arccos: 'arccos', arctan: 'arctan', log: 'log', ln: 'ln', exp: 'exp', lim: 'lim', max: 'max', min: 'min', det: 'det', gcd: 'gcd' };
+    const constants = { lg: 'lg', sin: 'sin', cos: 'cos', tan: 'tan', cot: 'cot', sec: 'sec', csc: 'csc', arcsin: 'arcsin', arccos: 'arccos', arctan: 'arctan', log: 'log', ln: 'ln', exp: 'exp', lim: 'lim', max: 'max', min: 'min', det: 'det', gcd: 'gcd' };
     if (constants[name]) return el('mi', constants[name]);
     return el('mi', name);
   }

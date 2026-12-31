@@ -1,7 +1,7 @@
 import { readZip, decodeZipText, writeZip } from './zip.js?v=packages1';
 import { parseQuestionCsv } from './questions.js';
 import { serializeQuestionsToCsv } from './csv-editor.js';
-import { NMT } from './formats.js';
+import { DEFAULT, resolveFormat, special } from './formats.js';
 
 export async function unpackTest(file, reserve) {
   return packageRecords(await readZip(file), file.name, reserve);
@@ -9,9 +9,9 @@ export async function unpackTest(file, reserve) {
 
 export function packageRecords(files, filename, reserve) {
   const manifest = JSON.parse(decodeZipText(files, 'manifest.json'));
-  const subject = typeof manifest?.subject === 'string' && manifest.subject.trim();
-  if (!subject || subject.length > 100 || (manifest.format && !/^nmt( format)?$/i.test(manifest.format)))
-    throw new Error('Set subject and format "NMT" in manifest.json.');
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error('Invalid manifest.json.');
+  const subject = String(manifest.subject ?? '').trim();
+  if (subject.length > 100) throw new Error('Invalid subject.');
   const base = filename.replace(/\.test\.zip$/i, '').slice(0, 60);
   const records = [];
   const packageId = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random();
@@ -39,8 +39,18 @@ export function packageRecords(files, filename, reserve) {
   });
   const parsed = parseQuestionCsv(source);
   if (parsed.skippedRows.length) throw new Error(parsed.skippedRows[0].message);
-  if (parsed.subject && parsed.subject !== subject) throw new Error('Use the same subject in manifest.json and test.csv.');
-  for (const q of parsed.questions) Object.assign(q, { format: NMT, subject });
+  const format = manifest.format ? resolveFormat(manifest.format) : parsed.format;
+  if (parsed.questions.some(q => special(q.type)) && format !== parsed.format)
+    throw new Error('Cannot convert ' + parsed.format + ' fields to ' + format + '.');
+  for (const q of parsed.questions) {
+    if (format === DEFAULT) {
+      delete q.format;
+      delete q.subject;
+      delete q.points;
+    } else Object.assign(q, { format, subject: subject || parsed.subject });
+  }
+  manifest.format = format;
+  if (subject || parsed.subject) manifest.subject = subject || parsed.subject;
   for (const [path, data] of files) {
     if (paths.has(path) || !/\.(png|jpe?g|gif|webp)$/i.test(path)) continue;
     const ext = path.split('.').pop().toLowerCase();
@@ -50,7 +60,7 @@ export function packageRecords(files, filename, reserve) {
   records.at(-1).packageName = filename;
   records.at(-1).manifest = manifest;
   if (records.at(-1).size > 10 * 1024 * 1024) throw new Error('Reduce test.csv to 10 MB.');
-  records.at(-1).format = NMT;
+  records.at(-1).format = format;
   return records;
 }
 
@@ -59,7 +69,7 @@ export function packageFolders(files) {
   const folders = new Map();
   for (const csv of files) {
     if (csv.packageId && csv.packageName && csv.archivePath === 'test.csv') {
-      folders.set(csv.packageId, { folder:true, packageId:csv.packageId, name:csv.packageName,
+      folders.set(csv.packageId, { folder:true, format:csv.format, parentId:csv.parentId, packageId:csv.packageId, name:csv.packageName,
         createdAt:csv.createdAt, size:0, members:[], csv });
     }
   }
@@ -92,8 +102,8 @@ export async function exportPackage({ csv, members }) {
       const path = paths.get(decodeURIComponent(name));
       return path ? prefix + path + ')' : full;
     });
-  const { subject } = parseQuestionCsv(source);
-  entries.set('manifest.json', encode(JSON.stringify({...csv.manifest, subject:subject || csv.manifest.subject})));
+  const { subject, format } = parseQuestionCsv(source);
+  entries.set('manifest.json', encode(JSON.stringify({...csv.manifest, format, subject:subject || csv.manifest.subject})));
   entries.set('test.csv', encode(source));
   return writeZip(entries);
 }

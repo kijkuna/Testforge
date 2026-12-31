@@ -1,4 +1,4 @@
-import { parsePoints, formatOf, NMT, special } from './formats.js';
+import { parsePoints, formatOf, DEFAULT, special } from './formats.js';
 import { parseQuestionCsv, normalizedQuestionText, exactText, createQuestionRecord } from './questions.js';
 
 export function parseEditableCsv(source, options) {
@@ -16,15 +16,16 @@ function csvCell(value) {
 }
 
 export function serializeQuestionsToCsv(rows) {
-  const nmt = formatOf(rows || []) === NMT;
-  const lines = ['type,question,options,answer' + (nmt ? ',format,subject,points' : '')];
+  const format = formatOf(rows || []);
+  const metadata = format !== DEFAULT || rows?.some(row => row.subject || row.points);
+  const lines = ['type,question,options,answer' + (metadata ? ',format,subject,points' : '')];
   for (const row of rows || []) {
     lines.push([
       row.type,
       row.question,
       Array.isArray(row.options) ? row.options.join('|') : row.options,
       Array.isArray(row.answers) ? row.answers.join('|') : row.answers,
-      ...(nmt ? [NMT, row.subject || '', row.points ?? ''] : []),
+      ...(metadata ? [format, row.subject || '', row.points ?? ''] : []),
     ].map(csvCell).join(','));
   }
   return `\uFEFF${lines.join('\r\n')}`;

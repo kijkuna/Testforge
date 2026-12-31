@@ -1,10 +1,11 @@
+import { znoPanel } from './zno-panel.js';
 import { renderMatches } from './exam-matches.js';
 import { subjectChoice, openReference, guidePage, finishPrompt, breakPage, strikeScreen } from './exam-screens.js';
 import { node, button, showDialog } from './exam-dom.js';
 import { formatted, loginForm, rulesPage, examTicket } from './exam-entry.js';
 import { rating } from './nmt-score.js';
 import { forwardLabel, startCopy, examText as t, entry, instructionsByType } from './exam-uk.js';
-import { maxPoints, special, renderFields } from '../../src/core/formats.js?v=0.8.1-mobile4';
+import { maxPoints, special, renderFields } from './format.js';
 import { scoreQuestionSelection } from '../../src/core/questions.js';
 
 const normalize = text => text.toLowerCase().replace(/[^\p{L}\d]/gu, '');
@@ -22,7 +23,7 @@ function card(name, action, path) {
   return el;
 }
 
-export function mountExam(root, config, load, write) {
+export function mountExam(root, config, load, write, importPackage) {
   let phase = 'home', files = [], generation = 0, blocks, blockIndex, deadline, timer, clock;
   let name, strikes, warning, hideTime, expired, slots, active, sessionId;
   const storageKey = 'exam:' + root.ownerId + ':' + root.tabId;
@@ -152,6 +153,7 @@ export function mountExam(root, config, load, write) {
       card('Панель керування', setup, 'M21 30H32M44 30H75M21 48H53M65 48H75M21 66H36M48 66H75M44 30a6 6 0 1 1-12 0a6 6 0 1 1 12 0M65 48a6 6 0 1 1-12 0a6 6 0 1 1 12 0M48 66a6 6 0 1 1-12 0a6 6 0 1 1 12 0'));
     page('home', cards);
   }
+  const downloader = znoPanel(subjects, importPackage, refresh, events.signal);
   function setup() {
     const box = panel('Панель керування', node('p', '', 'Додайте CSV або .test.zip через Storage чи Tests. Випадковий варіант обирається на початку спроби.'));
     for (const file of files.filter(f => !f.subject && (!guess(f) || prefs['map:' + f.name]))) {
@@ -187,7 +189,7 @@ export function mountExam(root, config, load, write) {
       file.add(new Option(slot.subject ? 'Випадковий варіант' : 'Немає файлів', ''));
       for (const f of pool(slot.subject)) {
         const skipped = f.skippedRows?.length;
-        file.add(new Option(f.name + ' · ' + f.questions.length + (skipped ? ' (пропущено: ' + skipped + ')' : ''), f.name));
+        file.add(new Option((f.label || f.name) + (f.variant ? ' · №' + f.variant : '') + ' · ' + f.questions.length + (skipped ? ' (пропущено: ' + skipped + ')' : ''), f.name));
         if (prefs['file:' + slot.subject] === f.name) file.value = f.name;
       }
       file.onchange = () => { prefs['file:' + slot.subject] = file.value; persist(); };
@@ -201,7 +203,7 @@ export function mountExam(root, config, load, write) {
     duration.oninput = () => { if (duration.validity.valid) { prefs.minutes = duration.valueAsNumber; persist(); } };
     const footer = node('footer');
     footer.append(label, button('Оновити', refresh), button('Готово', () => { if (duration.reportValidity()) home(); }, 'red'));
-    box.append(footer);
+    box.append(downloader, footer);
     page('setup', box);
   }
   function login() {

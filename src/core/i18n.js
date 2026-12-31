@@ -1,4 +1,11 @@
 const ENGLISH = {
+  'storage.special': '{name} saved to Storage. Open it in the matching extension.',
+  'storage.folders': 'Folders',
+  'storage.create': 'Create folder',
+  'storage.move': 'Move to folder',
+  'storage.nameError': 'Choose a unique name without path separators.',
+  'storage.notEmpty': 'Move the contents out before deleting this folder.',
+  'storage.removeFolder': 'Delete the empty folder “{name}”?',
   'storage.title': 'Storage',
   'runner.tools': 'Show or hide question tools',
   'runner.expand': 'Enter full screen',

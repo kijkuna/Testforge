@@ -1,7 +1,8 @@
+import { displayName, folderPath, fixedSuffix } from './src/core/storage-folders.js';
 import { bindSwipe } from './src/core/touch-navigation.js';
 import { prepareTabView } from './src/core/tab-views.js';
 import { unpackTest, exportPackage, packageFolders } from './src/core/test-package.js?v=packages1';
-import { formatOf, special, maxPoints, renderFields, NMT } from './src/core/formats.js?v=0.8.1-mobile4';
+import { formatOf, special, maxPoints, DEFAULT } from './src/core/formats.js';
 import { bindReorder } from './src/core/reorder.js';
 import { i18n } from './src/core/i18n.js?v=0.8.1-mobile5';
 import { deleteStorageFiles, addStorageFiles, storageIsPersistent, storeClear, storeDelete, storeGet, storeGetAll, storePut } from './src/core/storage.js?v=packages1';
@@ -289,6 +290,8 @@ let activeWorkspaceTab = null;
 let contextTestId = null;
 let storageTarget = null;
 let openPackageId = null;
+let directoryId = null;
+let directories = new Map();
 let activeImportGroupId = null;
 let isSortingGroups = false;
 const pendingGroupDeletes = new Set();
@@ -483,7 +486,7 @@ function createElement(tag, className, text) {
 }
 
 function getTestById(id) {
-  return library.tests.find((test) => test.id === id) || null;
+  return library.tests.find((test) => test.id === id && formatOf(test.questions) === DEFAULT) || null;
 }
 
 function setView(view) {
@@ -754,7 +757,7 @@ function compareItems(area) {
   const mode = sortMode(area);
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   return (a, b) => {
-    const name = collator.compare(a.title ?? a.name, b.title ?? b.name);
+    const name = collator.compare(a.title ?? displayName(a), b.title ?? displayName(b));
     switch (mode) {
       case 'name': return name;
       case 'reverse': return -name;
@@ -813,6 +816,7 @@ function renderLibrary(show = true) {
   if (!isSortingGroups) {
     const compare = compareItems('tests');
     for (const test of library.tests) {
+      if (formatOf(test.questions) !== DEFAULT) continue;
       const id = test.groupId || '__default__';
       if (!grouped.has(id)) grouped.set(id, []);
       grouped.get(id).push(test);
@@ -1033,7 +1037,7 @@ function createOption(question, questionIndex, option) {
     button.disabled = true;
   }
   const label = createElement('span', 'option-label markdown-content');
-  renderMarkdown(label, option, { latex: question.format === NMT || isRendererEnabled('latex') });
+  renderMarkdown(label, option, { latex: isRendererEnabled('latex') });
   button.append(label);
   queueMicrotask(() => hydrateMarkdownImages(label));
   if (isChecked && (correctOption || (selected && !correctOption))) {
@@ -1149,18 +1153,11 @@ function renderCurrentQuestion(isFirstRender = false, direction = 'next', animat
   setQuestionCardTheme(settings.appearance.theme);
   elements.testProgressCopy.textContent = `${position + 1} of ${total}`;
   elements.progressFill.style.width = `${runProgressPercent(currentRun, total)}%`;
-  renderMarkdown(elements.questionPrompt, question.question, { latex: question.format === NMT || isRendererEnabled('latex') });
+  renderMarkdown(elements.questionPrompt, question.question, { latex: isRendererEnabled('latex') });
   void hydrateMarkdownImages(elements.questionPrompt);
   elements.answerOptions.replaceChildren();
   elements.questionPanel.style.setProperty('--option-height', `${question.options.length * 56}px`);
-  if (special(question.type)) {
-    renderFields(elements.answerOptions, question, selectedAnswers(questionIndex), values => {
-      currentRun.answers[questionIndex] = values;
-      saveCurrentRun();
-      elements.questionNext.textContent = i18n.t(values.length ? 'runner.checkNext' : position === total - 1 ? 'runner.finish' : 'runner.next');
-    }, isChecked, writeQuestionText, i18n.t('runner.input'));
-    if (isChecked) elements.answerOptions.append(createElement('strong', '', i18n.t('runner.solution') + ' ' + question.answers.join(', ')));
-  } else question.options.forEach(option => elements.answerOptions.append(createOption(question, questionIndex, option)));
+  question.options.forEach(option => elements.answerOptions.append(createOption(question, questionIndex, option)));
 
   renderQuestionExtensionActions();
   elements.questionPanel.classList.remove('is-correct', 'is-incorrect', 'is-correct-pulse');
@@ -1263,8 +1260,7 @@ function onNextClick() {
   if (question.type !== 'single_choice' && !currentRun.checked[questionIndex] && selected.length) {
     currentRun.checked[questionIndex] = true;
     saveCurrentRun();
-    if (special(question.type)) renderCurrentQuestion(true);
-    else refreshAnswerOptionStyles(questionIndex);
+    refreshAnswerOptionStyles(questionIndex);
     const correct = questionIsCorrect(questionIndex);
     animateAnswerFeedback(correct);
     publishEvent('question:answered', { testId: currentRun.testId, questionIndex, correct, selected: [...selected] });
@@ -1311,7 +1307,6 @@ function answerStatus(questionIndex) {
   if (!currentRun?.checked?.[questionIndex]) return 'unanswered';
   if (questionIsCorrect(questionIndex)) return 'correct';
   const question = currentTest()?.questions[questionIndex];
-  if (question?.type === 'matches' && questionScore(questionIndex) > 0) return 'partial';
   if (question?.type === 'multiple_choice') {
     const selected = selectedAnswers(questionIndex).map(exactKey);
     const hasCorrectSelection = selected.some((value) => question.answers.some((answer) => exactKey(answer) === value));
@@ -1393,7 +1388,7 @@ function formatPoints(value) {
 }
 
 function resultDetailText(test, stats, percent) {
-  const hasMultipleChoice = test.questions.some(question => ['multiple_choice', 'matches'].includes(question.type));
+  const hasMultipleChoice = test.questions.some(question => question.type === 'multiple_choice');
   return hasMultipleChoice
     ? `${percent}% · ${stats.correct} fully correct · ${stats.partial} partial`
     : `${percent}% · ${stats.correct} correct`;
@@ -1446,19 +1441,20 @@ function addImportedTest(fileName, questions, titleOverride = null, sourceFileNa
   return test;
 }
 
-async function importPackage(file) {
+async function importPackage(file, parentId = null) {
   const stored = await storeGetAll('files');
-  const names = new Set(stored.map(f => f.name));
+  const names = new Set(stored.flatMap(f => [f.name, f.displayName]));
   const records = await unpackTest(file, name => {
     const unique = uniqueStorageName(name, names);
     names.add(unique);
     return unique;
   });
   const base = file.name.replace(/\.test\.zip$/i, '');
-  const folders = new Set(stored.map(f => f.packageName));
+  const folders = new Set(stored.flatMap(f => [f.packageName, f.displayName]));
   for (let i = 2; folders.has(records.at(-1).packageName); i++) {
     records.at(-1).packageName = base + ' (' + i + ').test.zip';
   }
+  records.at(-1).parentId = parentId;
   await addStorageFiles(records);
   for (const { name, mimeType, size } of records) publishEvent('storage:file-created', {name, mimeType, size});
   return records.at(-1);
@@ -1504,6 +1500,10 @@ async function importFiles(files, groupId = null) {
         console.warn('CSV source could not be stored.', error);
         warnings.add(i18n.t('storage.sourceFailed', { name: file.name }));
       }
+      if (parsed.format !== DEFAULT) {
+        if (sourceFileName) notices.push(i18n.t('storage.special', { name: sourceFileName }));
+        continue;
+      }
       const test = addImportedTest(file.name, parsed.questions, null, sourceFileName, groupId);
       imported += 1;
       publishEvent('test:imported', { id: test.id, title: test.title, questionCount: parsed.questions.length, sourceFileName });
@@ -1523,7 +1523,7 @@ async function importFiles(files, groupId = null) {
     }
   }
 
-  if (!imported && warnings.size && !elements.storageScreen.hidden) await renderStorage();
+  if (!imported && (warnings.size || notices.length) && !elements.storageScreen.hidden) await renderStorage();
   if (imported) {
     library.activeRun = null;
     currentRun = null;
@@ -1621,15 +1621,16 @@ async function saveStorageBlob(filename, inputBlob, options = {}) {
   let blob = inputBlob;
   ({ blob, filename: name } = await convertImageToWebP(blob, name));
   const files = await storeGetAll('files');
-  const existing = new Set(files.map((file) => file.name));
+  const existing = new Set(files.flatMap(file => [file.name, file.displayName]));
   if (!options.overwrite) name = uniqueStorageName(name, existing);
-  const record = { key: name, name, mimeType: blob.type || 'application/octet-stream', size: blob.size, blob, createdAt: Date.now() };
+  const record = { key: name, name, parentId:options.parentId, mimeType: blob.type || 'application/octet-stream', size: blob.size, blob, createdAt: Date.now() };
   if (classifyStoredFile(record) === 'csv' && blob.size <= MAX_FILE_SIZE) {
     try { record.format = options.format || buildQuestions(await blob.text()).format; }
     catch { /* Storage also accepts arbitrary spreadsheets. */ }
   }
   if (options.overwrite) {
     const previous = files.find(file => file.name === name);
+    if (previous) Object.assign(record, { displayName:previous.displayName, parentId:previous.parentId });
     if (previous?.packageId) {
       const { packageId, packageName, archivePath, manifest } = previous;
       Object.assign(record, { packageId, packageName, archivePath, manifest });
@@ -1645,7 +1646,7 @@ async function importStorageFiles(files) {
   const fileList = Array.from(files || []);
   for (const file of fileList) {
     if (!file || file.size > 30 * 1024 * 1024) { showError(`Storage file “${file?.name || 'unknown'}” exceeds the 30 MB limit.`); continue; }
-    try { imported.push(/\.test\.zip$/i.test(file.name) ? await importPackage(file) : await saveStorageBlob(file.name, file)); }
+    try { imported.push(/\.test\.zip$/i.test(file.name) ? await importPackage(file, directoryId) : await saveStorageBlob(file.name, file, {parentId:directoryId})); }
     catch (error) { showError(`Could not store ${file.name}: ${error.message}`); }
   }
   await renderStorage();
@@ -1698,8 +1699,10 @@ function showStorageContextMenu(event, target) {
   const menu = elements.storageContextMenu;
   menu.querySelector('[data-storage-action="edit"]').hidden = !/\.csv$/i.test(target.name);
   menu.querySelector('[data-storage-action="delete"]').hidden = Boolean(openPackageId);
+  menu.querySelector('[data-storage-action="move"]').hidden = Boolean(openPackageId);
+  menu.querySelector('[data-storage-action="export"]').hidden = Boolean(target.isDirectory);
   menu.hidden = false;
-  const width = 160;
+  const width = menu.offsetWidth || 160;
   const height = menu.offsetHeight || 72;
   menu.style.left = `${Math.max(6, Math.min(event.clientX, window.innerWidth - width - 6))}px`;
   menu.style.top = `${Math.max(6, Math.min(event.clientY, window.innerHeight - height - 6))}px`;
@@ -1710,11 +1713,103 @@ function closeStorageContextMenu() {
   storageTarget = null;
 }
 
+function storageDialog(action, target) {
+  const moving = action === 'move';
+  const title = i18n.t(action === 'rename' ? 'context.rename' : 'storage.' + action);
+  const dialog = createElement('dialog', 'storage-dialog');
+  dialog.setAttribute('aria-label', title);
+  const form = createElement('form', 'utility-dialog');
+  const field = createElement(moving ? 'select' : 'input');
+  field.setAttribute('aria-label', title);
+  const suffix = fixedSuffix(target);
+  if (moving) {
+    field.add(new Option(i18n.t('storage.title'), ''));
+    for (const folder of directories.values()) {
+      const path = folderPath(folder, directories, target.key);
+      if (path) field.add(new Option(path, folder.key));
+    }
+    field.value = target.parentId || '';
+  } else {
+    field.required = true;
+    field.maxLength = 150 - suffix.length;
+    if (target) {
+      const visible = target.displayName || (openPackageId ? target.archivePath.split('/').pop() : target.name);
+      field.value = visible.slice(0, suffix ? -suffix.length : undefined);
+    }
+  }
+  const line = createElement('label');
+  line.append(field, suffix);
+  const actions = createElement('footer');
+  const cancel = createElement('button', 'small-button', i18n.t('common.cancel'));
+  cancel.type = 'button';
+  cancel.onclick = () => dialog.close();
+  const submit = createElement('button', 'small-button', title);
+  actions.append(cancel, submit);
+  form.append(createElement('h2', '', title), line, actions);
+  dialog.append(form);
+  const origin = document.activeElement;
+  dialog.onclose = () => { dialog.remove(); origin?.focus(); };
+  dialog.onkeydown = e => e.stopPropagation();
+  field.oninput = () => field.setCustomValidity('');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const files = await storeGetAll('files');
+      const record = target && files.find(f => f.key === (target.csv || target).key);
+      if (target && !record) throw new Error(i18n.t('error.storage'));
+      const stem = field.value.trim();
+      const name = suffix && stem.endsWith(suffix) ? stem : stem + suffix;
+      if (moving) {
+        record.parentId = field.value || null;
+      } else if (!field.value.trim() || safeStorageFileName(name) !== name ||
+          files.some(f => f !== record && [f.name, f.displayName, f.packageName].includes(name))) {
+        field.setCustomValidity(i18n.t('storage.nameError'));
+        field.reportValidity();
+        return;
+      } else if (!target) {
+        const key = 'dir-' + (crypto.randomUUID?.() ?? Date.now() + '-' + Math.random());
+        await storePut('files', { key, name:key, displayName:name, isDirectory:true, parentId:directoryId,
+          blob:new Blob([]), size:0, createdAt:Date.now() });
+      } else if (target.folder) record.packageName = name;
+      else {
+        record.displayName = name;
+        if (record.packageId && record.archivePath !== 'test.csv') {
+          const path = record.archivePath.replace(/[^/]+$/, () => name);
+          if (files.some(f => f !== record && f.packageId === record.packageId && f.archivePath === path)) {
+            field.setCustomValidity(i18n.t('storage.nameError'));
+            field.reportValidity();
+            return;
+          }
+          record.archivePath = path;
+        }
+      }
+      if (record) await storePut('files', record);
+      dialog.close();
+      await renderStorage();
+    } catch (error) { dialog.close(); showError(error.message); }
+    finally { submit.disabled = false; }
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  field.focus();
+  if (!moving) field.select();
+}
+
 async function handleStorageContextAction(action) {
   const target = storageTarget;
   closeStorageContextMenu();
   if (!target) return;
   const name = target.name;
+  if (action === 'rename' || action === 'move') return storageDialog(action, target);
+  if (target.isDirectory) {
+    if ((await storeGetAll('files')).some(file => file.parentId === target.key)) return showError(i18n.t('storage.notEmpty'));
+    if (action === 'delete' && window.confirm(i18n.t('storage.removeFolder', {name:displayName(target)}))) {
+      await storeDelete('files', target.key);
+      await renderStorage();
+    }
+    return;
+  }
   if (target.folder) {
     if (action === 'export') {
       try { downloadBlob(name, await exportPackage(target)); }
@@ -1742,9 +1837,9 @@ async function handleStorageContextAction(action) {
       openTransientScreen('editCsv');
     } catch (error) { showError(error.message); }
   } else if (action === 'export') {
-    downloadBlob(file.name, file.blob);
+    downloadBlob(displayName(file), file.blob);
   } else if (action === 'delete') {
-    if (!window.confirm(`Delete “${file.name}” from Storage?`)) return;
+    if (!window.confirm(`Delete “${displayName(file)}” from Storage?`)) return;
     await storeDelete('files', name);
     releaseFileUrls(name);
     await renderStorage();
@@ -1765,7 +1860,7 @@ function makeStorageEntry(file, view) {
   });
   const category = classifyStoredFile(file);
   const media = createElement('div', 'storage-file-media');
-  if (file.folder) {
+  if (file.folder || file.isDirectory) {
     const image = document.createElement('img');
     image.src = 'assets/images/folder.png';
     image.alt = '';
@@ -1773,7 +1868,8 @@ function makeStorageEntry(file, view) {
     entry.classList.add('package-folder');
     entry.setAttribute('role', 'button');
     entry.onclick = () => {
-      openPackageId = file.packageId;
+      if (file.isDirectory) directoryId = file.key;
+      else openPackageId = file.packageId;
       renderStorage().then(() => elements.storageBack.focus());
     };
     entry.onkeydown = event => {
@@ -1795,10 +1891,10 @@ function makeStorageEntry(file, view) {
     media.append(icon);
   }
   const details = createElement('div', 'storage-file-details');
-  details.append(createElement('strong', '', openPackageId ? file.archivePath.split('/').pop() : file.name));
+  details.append(createElement('strong', '', file.displayName || (openPackageId ? file.archivePath.split('/').pop() : file.name)));
   entry.title = file.name;
-  details.append(createElement('span', '', formatBytes(file.size || file.blob?.size || 0)));
-  if (file.format === NMT) details.append(createElement('span', 'format-label', NMT));
+  if (!file.isDirectory) details.append(createElement('span', '', formatBytes(file.size || file.blob?.size || 0)));
+  if (file.format && file.format !== DEFAULT) details.append(createElement('span', 'format-label', file.format));
   entry.append(media, details);
   addEntryMenu(entry, event => showStorageContextMenu(event, file));
   return entry;
@@ -1813,11 +1909,14 @@ async function renderStorage() {
   if (revision !== storageRevision) return;
   const folder = folders.get(openPackageId);
   if (!folder) openPackageId = null;
-  elements.storageScreen.querySelector('h1').textContent = folder?.name || i18n.t('storage.title');
+  directories = new Map(root.filter(f => f.isDirectory).map(f => [f.key, f]));
+  if (!directories.has(directoryId)) directoryId = null;
+  elements.storageScreen.querySelector('h1').textContent = folder?.name || folderPath(directories.get(directoryId), directories) || i18n.t('storage.title');
   if (folder) isSortingStorageGroups = false;
   elements.storageDrop.hidden = Boolean(folder);
   elements.storageSortToggle.hidden = Boolean(folder);
-  const files = (folder?.members || root).sort(compareItems('storage'));
+  document.querySelector('#storage-create').hidden = Boolean(folder || isSortingStorageGroups);
+  const files = (folder?.members || root.filter(f => (directories.has(f.parentId) ? f.parentId : null) === directoryId)).sort(compareItems('storage'));
   for (const file of files) {
     if (revision !== storageRevision) return;
     if (!file.format && classifyStoredFile(file) === 'csv' && file.blob?.size <= MAX_FILE_SIZE) {
@@ -1826,6 +1925,7 @@ async function renderStorage() {
   }
   if (revision !== storageRevision) return;
   const definitions = [
+    { key: 'folders', title: i18n.t('storage.folders') },
     { key: 'packages', title: i18n.t('storage.packages') },
     { key: 'images', title: 'Images' }, { key: 'csv', title: 'CSV' },
     { key: 'text', title: 'TXT' }, { key: 'other', title: 'Other' },
@@ -1836,6 +1936,7 @@ async function renderStorage() {
     items: groupedByKey.get(definition.key)?.items || [],
   }));
   const rank = new Map((settings.storage?.categoryOrder || []).map((key, index) => [key, index]));
+  if (!rank.has('folders')) rank.set('folders', -2);
   if (!rank.has('packages')) rank.set('packages', -1);
   allGroups.sort((a, b) => (rank.get(a.key) ?? 10000) - (rank.get(b.key) ?? 10000));
   const groups = isSortingStorageGroups ? allGroups : allGroups.filter((group) => group.items.length > 0);
@@ -1890,7 +1991,7 @@ async function refreshCsvEditorFileList(selectedName = editorTargetFileName) {
   files.forEach((file) => {
     const option = document.createElement('option');
     option.value = file.name;
-    option.textContent = file.name;
+    option.textContent = displayName(file);
     elements.csvEditorFileSelect.append(option);
   });
   elements.csvEditorFileSelect.value = files.some((file) => file.name === selectedName) ? selectedName : '';
@@ -1898,14 +1999,14 @@ async function refreshCsvEditorFileList(selectedName = editorTargetFileName) {
 
 function editorRowsFromSource() {
   const parsed = parseEditableCsv(elements.csvEditorSource.value, settings.files);
-  if (parsed.format === NMT && parsed.skippedRows.length) throw new Error(parsed.skippedRows[0].message);
+  if (parsed.format !== DEFAULT && parsed.skippedRows.length) throw new Error(parsed.skippedRows[0].message);
   editorRows = parsed.rows;
   return parsed;
 }
 
 function renderCsvEditorTable() {
   elements.csvEditorTableBody.replaceChildren();
-  const weighted = formatOf(editorRows) === NMT;
+  const weighted = formatOf(editorRows) !== DEFAULT;
   const head = elements.csvEditorTableBody.closest('table').tHead.rows[0];
   head.querySelector('.points-column')?.remove();
   if (weighted) head.append(createElement('th', 'points-column', i18n.t('editor.points')));
@@ -2057,7 +2158,7 @@ async function saveCsvEditor() {
     if (editorMode === 'table') questions = normalizeEditableRows(editorRows);
     else {
       const parsed = buildQuestions(elements.csvEditorSource.value);
-      if (parsed.format === NMT && parsed.skippedRows.length) throw new Error(parsed.skippedRows[0].message);
+      if (parsed.format !== DEFAULT && parsed.skippedRows.length) throw new Error(parsed.skippedRows[0].message);
       questions = parsed.questions;
     }
     if (!questions.length) throw new Error('The CSV contains no valid questions.');
@@ -2073,12 +2174,12 @@ async function saveCsvEditor() {
       delete library.sessions[test.id];
       if (library.activeRun?.testId === test.id) library.activeRun = null;
       if (currentRun?.testId === test.id) currentRun = null;
-    } else {
+    } else if (stored.format === DEFAULT) {
       const title = currentName.replace(/\.csv$/i, '') || 'Edited Test';
       test = addImportedTest(currentName, questions, title, stored.name);
     }
     editorTargetFileName = stored.name;
-    editorTargetTestId = test.id;
+    editorTargetTestId = test?.id ?? null;
     elements.csvEditorSource.value = canonical;
     editorRows = questions.map((question) => ({ ...question, options: [...question.options], answers: [...question.answers] }));
     if (editorMode === 'table') renderCsvEditorTable();
@@ -2086,6 +2187,7 @@ async function saveCsvEditor() {
     await refreshCsvEditorFileList(stored.name);
     renderLibrary(false);
     if (!elements.storageScreen.hidden) await renderStorage();
+    if (stored.format !== DEFAULT) return setCsvEditorStatus(i18n.t('storage.special', { name: stored.name }));
     publishEvent('test:updated', { id: test.id, title: test.title, questionCount: questions.length, sourceFileName: stored.name });
     setCsvEditorStatus(`Saved ${questions.length} question(s) to ${stored.name} and synchronized Tests.`);
   } catch (error) { setCsvEditorStatus(error.message, true); }
@@ -2991,7 +3093,9 @@ async function loadTests() {
   for (const file of await storeGetAll('files')) {
     if (classifyStoredFile(file) !== 'csv' || !file.blob || file.blob.size > MAX_FILE_SIZE) continue;
     try {
-      sources.push({ name: file.name, ...buildQuestions(await file.blob.text()) });
+      const parsed = buildQuestions(await file.blob.text());
+      sources.push({ ...parsed, name:file.name, label:file.displayName || file.packageName || file.name,
+        subject:parsed.subject || file.manifest?.subject, variant:file.manifest?.variant });
       names.add(file.name);
     } catch { /* A stored CSV need not be a playable test. */ }
   }
@@ -3021,7 +3125,15 @@ function openExtensionTab(extensionId, tabId) {
       view = createElement('div');
       Object.assign(view, { ownerId: extensionId, tabId });
       container.append(view);
-      entry.mount(view, { loadTests, writeQuestionText }).then(controller => {
+      entry.mount(view, { loadTests, writeQuestionText,
+        importPackage: extensionHasPermission(record, 'files.storage') ? async file => {
+          if (!view.isConnected || !extensionHasPermission(record, 'files.storage')) throw new Error(i18n.t('error.extensionPermission'));
+          if (!(file instanceof File) || !/\.test\.zip$/i.test(file.name) || file.size > 3 * MAX_FILE_SIZE)
+            throw new Error(i18n.t('error.packageTooLarge', {name:file.name}));
+          await importPackage(file);
+          if (!storageIsPersistent()) showError(i18n.t('storage.temporary'));
+        } : undefined,
+      }).then(controller => {
         if (!view.isConnected) return controller?.dispose();
         view.controller = controller;
         return controller.refresh();
@@ -3317,10 +3429,11 @@ async function handleExtensionRequest(record, port, request) {
     if (!elements.storageScreen.hidden) renderStorage();
   } else if (method === 'files.storage.list') {
     requirePermission('files.storage');
-    result = (await storeGetAll('files')).map((file) => ({ name: file.name, mimeType: file.mimeType, size: file.size || file.blob?.size || 0, createdAt: file.createdAt || 0 }));
+    result = (await storeGetAll('files')).filter(file => !file.isDirectory).map((file) => ({ name: file.name, displayName:displayName(file), mimeType: file.mimeType, size: file.size || file.blob?.size || 0, createdAt: file.createdAt || 0 }));
   } else if (method === 'files.storage.delete') {
     requirePermission('files.storage');
     if (typeof args.name !== 'string' || !args.name || args.name.includes('/') || args.name.includes('\\')) throw new Error('A valid storage file name is required.');
+    if ((await storeGet('files', args.name))?.isDirectory) throw new Error('Expected a file.');
     result = await storeDelete('files', args.name);
     releaseFileUrls(args.name);
     if (!elements.storageScreen.hidden) renderStorage();
@@ -3342,6 +3455,8 @@ async function handleExtensionRequest(record, port, request) {
     const questions = args.questions.map((question, index) => {
       return createQuestionRecord(question, { label: `Question ${index + 1}` }).question;
     });
+    if (formatOf(questions) !== DEFAULT || args.questions.some(q => q.format && q.format !== DEFAULT))
+      throw new Error('Tests accepts only Default format.');
     const test = addImportedTest(`${title}.csv`, questions, title, null);
     if (typeof args.parentTestId === 'string' && getTestById(args.parentTestId)) test.parentTestId = args.parentTestId;
     if (!saveLibrary()) {
@@ -3895,7 +4010,7 @@ function validateWorkspaceLibrary(value) {
     }
     for (const [questionIndex, question] of test.questions.entries()) {
       if (special(question?.type)) createQuestionRecord(question);
-      if (!question || !['single_choice', 'multiple_choice', 'matches', 'input'].includes(question.type)
+      if (!question || (!special(question.type) && !['single_choice', 'multiple_choice'].includes(question.type))
         || (question.points != null && (!Number.isSafeInteger(question.points) || question.points < 1))
         || typeof question.question !== 'string' || !Array.isArray(question.options) || !Array.isArray(question.answers)) {
         throw new Error(`Test ${testIndex + 1}, question ${questionIndex + 1} is invalid.`);
@@ -4088,9 +4203,11 @@ elements.extensionsBack.addEventListener('click', returnToPreviousScreen);
 elements.helpBack.addEventListener('click', returnToPreviousScreen);
 elements.extensionDropArea.addEventListener('click', () => elements.extensionInput.click());
 elements.extensionInput.addEventListener('change', (event) => { installExtensionFile(event.target.files?.[0]); elements.extensionInput.value = ''; });
+document.querySelector('#storage-create').onclick = () => storageDialog('create');
 elements.storageBack.addEventListener('click', () => {
-  if (!openPackageId) return returnToPreviousScreen();
-  openPackageId = null;
+  if (openPackageId) openPackageId = null;
+  else if (directoryId) directoryId = directories.get(directoryId)?.parentId || null;
+  else return returnToPreviousScreen();
   renderStorage();
 });
 elements.storageContextMenu.addEventListener('click', (event) => { const action = event.target.closest('[data-storage-action]')?.dataset.storageAction; if (action) handleStorageContextAction(action); });
@@ -4273,7 +4390,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.key === 'Escape') {
-    if (openPackageId && !elements.storageScreen.hidden && elements.storageContextMenu.hidden && sortMenu.hidden &&
+    if ((openPackageId || directoryId) && !elements.storageScreen.hidden && elements.storageContextMenu.hidden && sortMenu.hidden &&
         elements.workspaceExportBackdrop.hidden && elements.fileMenu.hidden) elements.storageBack.click();
     if (runnerExpanded() && elements.answerSheetBackdrop.hidden) setRunnerExpanded(false);
     closeSort();
